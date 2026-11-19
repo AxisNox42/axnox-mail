@@ -66,12 +66,9 @@ pub fn header_from_raw(uid: u32, seen: bool, raw: &[u8]) -> MsgHeader {
 
 /// One regex per tag: Rust's regex has no backreferences to match the same closing tag.
 static DANGEROUS_BLOCK: LazyLock<Vec<Regex>> = LazyLock::new(|| {
-    ["script", "style\\b[^>]*>\\s*@import", "iframe", "object", "embed", "frameset", "applet"]
+    ["script", "iframe", "object", "embed", "frameset", "applet"]
         .iter()
-        .map(|t| {
-            let close = t.split('\\').next().unwrap();
-            Regex::new(&format!(r"(?is)<{t}\b.*?(</\s*{close}\s*>|\z)")).unwrap()
-        })
+        .map(|t| Regex::new(&format!(r"(?is)<{t}\b.*?(</\s*{t}\s*>|\z)")).unwrap())
         .collect()
 });
 static DANGEROUS_SINGLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?is)<(script|iframe|object|embed|meta|base|link)\b[^>]*>").unwrap());
