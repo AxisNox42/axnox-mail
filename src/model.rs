@@ -1,0 +1,107 @@
+//! Plain data types shared by the core and the Tauri shell.
+use serde::{Deserialize, Serialize};
+
+/// Error text shown to the user as-is (Korean).
+pub type Result<T> = std::result::Result<T, String>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Provider {
+    Gmail,
+    Naver,
+}
+
+impl Provider {
+    pub fn host(self) -> &'static str {
+        match self {
+            Provider::Gmail => "imap.gmail.com",
+            Provider::Naver => "imap.naver.com",
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Provider::Gmail => "Gmail",
+            Provider::Naver => "네이버",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Account {
+    pub id: String,
+    pub provider: Provider,
+    pub email: String,
+    pub name: String,
+    pub color: String,
+    #[serde(default = "yes")]
+    pub notify: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub interval_min: u32,
+    pub notify: bool,
+    pub notify_contacts_only: bool,
+    pub autostart: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { interval_min: 3, notify: true, notify_contacts_only: false, autostart: false }
+    }
+}
+
+pub const INTERVALS: [u32; 5] = [1, 3, 5, 10, 30];
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MsgHeader {
+    pub uid: u32,
+    pub from_name: String,
+    pub from_addr: String,
+    pub subject: String,
+    /// Unix seconds.
+    pub date: i64,
+    pub seen: bool,
+    pub snippet: String,
+    pub has_attach: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MsgRow {
+    pub account_id: String,
+    #[serde(flatten)]
+    pub header: MsgHeader,
+    pub starred_contact: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Contact {
+    pub id: i64,
+    pub name: String,
+    pub email: String,
+    pub memo: String,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Filter {
+    All,
+    Unread,
+    Contacts,
+}
+
+#[derive(Debug, Clone)]
+pub struct ListQuery {
+    pub account_id: Option<String>,
+    pub filter: Filter,
+    pub query: Option<String>,
+    pub from_addr: Option<String>,
+    pub offset: u32,
+    pub limit: u32,
+}

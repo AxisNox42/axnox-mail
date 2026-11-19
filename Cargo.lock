@@ -1904,6 +1904,7 @@ dependencies = [
  "chrono",
  "imap-proto",
  "lazy_static",
+ "native-tls",
  "nom",
  "regex",
 ]
