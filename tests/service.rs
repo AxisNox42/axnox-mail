@@ -1,0 +1,227 @@
+use axnox_mail::imap_client::MailServer;
+use axnox_mail::model::*;
+use axnox_mail::secret::Secrets;
+use axnox_mail::service::{Connector, Service, notify_filter};
+use axnox_mail::store::Store;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, Mutex};
+
+const NOW: i64 = 1_795_000_000;
+
+/// Shared mailboxes keyed by email: (uidvalidity, uid -> (seen, raw)).
+type Boxes = Arc<Mutex<HashMap<String, BTreeMap<u32, (bool, Vec<u8>)>>>>;
+
+fn raw(from: &str, subject: &str) -> Vec<u8> {
+    let d = chrono::DateTime::from_timestamp(NOW, 0).unwrap().to_rfc2822();
+    format!("From: {from}\r\nSubject: {subject}\r\nDate: {d}\r\n\r\nbody").into_bytes()
+}
+
+struct Fake {
+    email: String,
+    boxes: Boxes,
+}
+
+impl MailServer for Fake {
+    fn select_inbox(&mut self) -> Result<(u32, u32)> {
+        Ok((1, 0))
+    }
+    fn search_since(&mut self, _: i64) -> Result<Vec<u32>> {
+        Ok(self.boxes.lock().unwrap()[&self.email].keys().copied().collect())
+    }
+    fn fetch_headers(&mut self, uids: &[u32]) -> Result<Vec<(u32, bool, Vec<u8>)>> {
+        let b = self.boxes.lock().unwrap();
+        Ok(uids.iter().filter_map(|u| b[&self.email].get(u).map(|(s, r)| (*u, *s, r.clone()))).collect())
+    }
+    fn fetch_flags(&mut self, uids: &[u32]) -> Result<Vec<(u32, bool)>> {
+        let b = self.boxes.lock().unwrap();
+        Ok(uids.iter().filter_map(|u| b[&self.email].get(u).map(|(s, _)| (*u, *s))).collect())
+    }
+    fn fetch_body(&mut self, uid: u32) -> Result<Vec<u8>> {
+        Ok(self.boxes.lock().unwrap()[&self.email][&uid].1.clone())
+    }
+    fn set_seen(&mut self, uids: &[u32], seen: bool) -> Result<()> {
+        let mut b = self.boxes.lock().unwrap();
+        for u in uids {
+            b.get_mut(&self.email).unwrap().get_mut(u).unwrap().0 = seen;
+        }
+        Ok(())
+    }
+    fn move_to_trash(&mut self, uids: &[u32]) -> Result<()> {
+        let mut b = self.boxes.lock().unwrap();
+        for u in uids {
+            b.get_mut(&self.email).unwrap().remove(u);
+        }
+        Ok(())
+    }
+    fn logout(&mut self) {}
+}
+
+#[derive(Default, Clone)]
+struct MemSecrets(Arc<Mutex<HashMap<String, String>>>);
+impl Secrets for MemSecrets {
+    fn get(&self, id: &str) -> Option<String> {
+        self.0.lock().unwrap().get(id).cloned()
+    }
+    fn set(&self, id: &str, pw: &str) -> Result<()> {
+        self.0.lock().unwrap().insert(id.into(), pw.into());
+        Ok(())
+    }
+    fn delete(&self, id: &str) {
+        self.0.lock().unwrap().remove(id);
+    }
+}
+
+struct Env {
+    svc: Service,
+    boxes: Boxes,
+    secrets: MemSecrets,
+    _dir: tempfile::TempDir,
+}
+
+/// Password "ok" logs in; anything else fails like a wrong app password.
+fn env() -> Env {
+    let dir = tempfile::tempdir().unwrap();
+    let boxes: Boxes = Default::default();
+    let b2 = boxes.clone();
+    let connect: Connector = Box::new(move |_p, email: &str, pw: &str| {
+        if pw != "ok" {
+            return Err("로그인 실패: 앱 비밀번호를 확인하세요".into());
+        }
+        b2.lock().unwrap().entry(email.to_string()).or_default();
+        Ok(Box::new(Fake { email: email.to_string(), boxes: b2.clone() }) as Box<dyn MailServer + Send>)
+    });
+    let secrets = MemSecrets::default();
+    let svc = Service::new(dir.path().to_path_buf(), Store::open_memory().unwrap(), Box::new(secrets.clone()), connect);
+    Env { svc, boxes, secrets, _dir: dir }
+}
+
+fn put(e: &Env, email: &str, uid: u32, from: &str, subject: &str) {
+    e.boxes.lock().unwrap().entry(email.into()).or_default().insert(uid, (false, raw(from, subject)));
+}
+
+fn q(acct: Option<&str>) -> ListQuery {
+    ListQuery { account_id: acct.map(String::from), filter: Filter::All, query: None, from_addr: None, offset: 0, limit: 100 }
+}
+
+#[test]
+fn add_requires_successful_login() {
+    let e = env();
+    let err = e.svc.add_account(Provider::Gmail, "a@gmail.com", "bad", "회사", "#a0b4ff").unwrap_err();
+    assert!(err.contains("로그인 실패"));
+    assert!(e.svc.accounts().is_empty());
+    let a = e.svc.add_account(Provider::Gmail, "a@gmail.com", "ok", "회사", "#a0b4ff").unwrap();
+    assert_eq!(e.secrets.get(&a.id).as_deref(), Some("ok"));
+    assert_eq!(e.svc.accounts().len(), 1);
+    assert!(e.svc.test_connection(Provider::Naver, "b@naver.com", "ok").is_ok());
+}
+
+#[test]
+fn duplicate_email_rejected() {
+    let e = env();
+    e.svc.add_account(Provider::Gmail, "a@gmail.com", "ok", "", "").unwrap();
+    let err = e.svc.add_account(Provider::Gmail, "A@Gmail.com", "ok", "", "").unwrap_err();
+    assert_eq!(err, "이미 추가된 계정입니다");
+}
+
+#[test]
+fn remove_deletes_cache_and_secret_keeps_contacts() {
+    let e = env();
+    put(&e, "a@gmail.com", 1, "kim@naver.com", "hi");
+    let a = e.svc.add_account(Provider::Gmail, "a@gmail.com", "ok", "", "").unwrap();
+    e.svc.check_all(NOW);
+    assert_eq!(e.svc.store().list(&q(None)).len(), 1);
+    e.svc.store().save_contact(None, "김", "kim@naver.com", "").unwrap();
+    e.svc.remove_account(&a.id).unwrap();
+    assert!(e.svc.accounts().is_empty());
+    assert!(e.svc.store().list(&q(None)).is_empty());
+    assert!(e.secrets.get(&a.id).is_none());
+    assert_eq!(e.svc.store().contacts(None).len(), 1);
+}
+
+#[test]
+fn check_all_marks_auth_failure_per_account() {
+    let e = env();
+    put(&e, "a@gmail.com", 1, "x@y.com", "first");
+    put(&e, "b@naver.com", 1, "x@y.com", "first-b");
+    let a = e.svc.add_account(Provider::Gmail, "a@gmail.com", "ok", "", "").unwrap();
+    let b = e.svc.add_account(Provider::Naver, "b@naver.com", "ok", "", "").unwrap();
+    let first = e.svc.check_all(NOW);
+    assert!(first.new.is_empty(), "first sync never notifies");
+    // A's password is revoked; B gets new mail.
+    e.secrets.set(&a.id, "revoked").unwrap();
+    put(&e, "b@naver.com", 2, "x@y.com", "second-b");
+    let r = e.svc.check_all(NOW);
+    assert_eq!(r.new.len(), 1);
+    assert_eq!(r.new[0].0, b.id);
+    let views = e.svc.accounts();
+    let va = views.iter().find(|v| v.account.id == a.id).unwrap();
+    let vb = views.iter().find(|v| v.account.id == b.id).unwrap();
+    assert_eq!(va.status, "auth");
+    assert!(va.error.as_deref().unwrap().contains("로그인 실패"));
+    assert_eq!(vb.status, "ok");
+    assert_eq!(vb.unread, 2);
+    assert_eq!(va.unread, 1, "cache still shown for failed account");
+    assert!(vb.last_check.is_some());
+}
+
+#[test]
+fn missing_password_reports_auth_status() {
+    let e = env();
+    let a = e.svc.add_account(Provider::Gmail, "a@gmail.com", "ok", "", "").unwrap();
+    e.secrets.delete(&a.id);
+    e.svc.check_all(NOW);
+    assert_eq!(e.svc.accounts()[0].status, "auth");
+}
+
+#[test]
+fn message_marks_seen_on_server_and_cache() {
+    let e = env();
+    put(&e, "a@gmail.com", 1, "x@y.com", "hello");
+    let a = e.svc.add_account(Provider::Gmail, "a@gmail.com", "ok", "", "").unwrap();
+    e.svc.check_all(NOW);
+    let body = e.svc.message(&a.id, 1).unwrap();
+    assert!(body.text.unwrap().contains("body"));
+    assert!(e.svc.store().header(&a.id, 1).unwrap().seen);
+    assert!(e.boxes.lock().unwrap()["a@gmail.com"][&1].0);
+    e.svc.set_seen(&[(a.id.clone(), 1)], false).unwrap();
+    assert!(!e.boxes.lock().unwrap()["a@gmail.com"][&1].0);
+    e.svc.delete(&[(a.id.clone(), 1)]).unwrap();
+    assert!(e.boxes.lock().unwrap()["a@gmail.com"].is_empty());
+    assert!(e.svc.store().uids(&a.id).is_empty());
+}
+
+#[test]
+fn update_account_changes_name_and_password() {
+    let e = env();
+    let a = e.svc.add_account(Provider::Gmail, "a@gmail.com", "ok", "old", "#fff").unwrap();
+    assert!(e.svc.update_account(&a.id, "new", "#000", false, Some("bad")).is_err());
+    let u = e.svc.update_account(&a.id, "new", "#000", false, None).unwrap();
+    assert_eq!((u.name.as_str(), u.notify), ("new", false));
+    assert_eq!(e.svc.accounts()[0].account.name, "new");
+}
+
+#[test]
+fn notify_filter_respects_account_global_and_contacts_only() {
+    let e = env();
+    let a = e.svc.add_account(Provider::Gmail, "a@gmail.com", "ok", "", "").unwrap();
+    let b = e.svc.add_account(Provider::Naver, "b@naver.com", "ok", "", "").unwrap();
+    e.svc.check_all(NOW);
+    put(&e, "a@gmail.com", 1, "kim@naver.com", "a1");
+    put(&e, "b@naver.com", 1, "ad@shop.com", "b1");
+    let r = e.svc.check_all(NOW);
+    assert_eq!(r.new.len(), 2);
+    let mut accts: Vec<Account> = e.svc.accounts().into_iter().map(|v| v.account).collect();
+    let mut s = Settings::default();
+    assert_eq!(notify_filter(&r, &accts, &s, e.svc.store()).len(), 2);
+    accts.iter_mut().find(|x| x.id == b.id).unwrap().notify = false;
+    let only = notify_filter(&r, &accts, &s, e.svc.store());
+    assert_eq!(only.len(), 1);
+    assert_eq!(only[0].0, a.id);
+    accts.iter_mut().for_each(|x| x.notify = true);
+    s.notify_contacts_only = true;
+    assert!(notify_filter(&r, &accts, &s, e.svc.store()).is_empty());
+    e.svc.store().save_contact(None, "김", "KIM@naver.com", "").unwrap();
+    assert_eq!(notify_filter(&r, &accts, &s, e.svc.store()).len(), 1);
+    s.notify = false;
+    assert!(notify_filter(&r, &accts, &s, e.svc.store()).is_empty());
+}
