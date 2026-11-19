@@ -118,7 +118,9 @@ input,select{user-select:text;-webkit-user-select:text}
 .imgbar{display:flex;align-items:center;gap:8px;padding:8px 10px;margin-bottom:12px;border:1px solid var(--line);border-radius:10px;background:var(--glass);font-size:12px;color:var(--text-2)}
 .imgbar span{flex:1}
 .r-body{border-radius:10px;overflow:hidden}
-.mailframe{width:100%;border:0;display:block;background:#fff;border-radius:10px;min-height:120px}
+/* Hidden until the dark/light decision is made, so a dark-designed mail never flashes inverted. */
+.mailframe{width:100%;border:0;display:block;background:transparent;border-radius:10px;min-height:120px;opacity:0;transition:opacity .15s}
+.mailframe.ready{opacity:1}
 .plain{white-space:pre-wrap;word-break:break-word;font:inherit;font-size:13.5px;line-height:1.7;color:var(--text);user-select:text;-webkit-user-select:text;padding:4px 2px}
 .loading{color:var(--text-3);padding:20px 0}
 

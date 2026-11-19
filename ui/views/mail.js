@@ -12,6 +12,8 @@ views.mail = (() => {
     open: null, // { accountId, uid }
     body: null,
     allowImages: new Set(),
+    original: new Set(), // mails shown in their own (light) colours
+
     loadSeq: 0,
   };
   const key = (a, u) => `${a}\n${u}`;
@@ -89,19 +91,87 @@ views.mail = (() => {
   }
 
   // ---- reading pane ----
-  function srcdoc(body, allowImages) {
+  // Dark reading: a light mail is inverted (images re-inverted so photos keep their colours); a mail that
+  // is already dark is shown as-is on the app background. `#f3f3ef` inverts to the app's `--bg` #0c0c10.
+  const DARK_BG = '#0c0c10';
+  const INVERT = 'invert(1) hue-rotate(180deg)';
+  const DARK_CSS = `html{background:#f3f3ef;filter:${INVERT}}
+    img,video,picture,canvas,iframe,[style*="background-image"],[background]{filter:${INVERT}}`;
+
+  function srcdoc(body, allowImages, original) {
     const img = allowImages ? 'data: cid: https: http:' : 'data: cid:';
     const csp = `default-src 'none'; img-src ${img}; style-src 'unsafe-inline'${allowImages ? ' https: http:' : ''}; font-src data:${allowImages ? ' https:' : ''}`;
     return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><base target="_blank">
-      <style>html,body{margin:0;padding:16px;font:14px/1.6 "Pretendard","Segoe UI","Malgun Gothic",sans-serif;color:#1a1a1f;background:#fff;word-break:break-word;overflow-wrap:anywhere}img{max-width:100%;height:auto}table{max-width:100%}</style>
+      <style>html{margin:0;padding:0;background:#fff;overflow-y:hidden}body{margin:0;padding:16px;font:14px/1.6 "Pretendard","Segoe UI","Malgun Gothic",sans-serif;color:#1a1a1f;word-break:break-word;overflow-wrap:anywhere}img{max-width:100%;height:auto}table{max-width:100%}</style>
+      ${original ? '' : `<style id="ax-dark">${DARK_CSS}</style>`}
       </head><body>${body.html}</body></html>`;
+  }
+
+  /** Background the author painted under `el` (null = none, i.e. the default white page). */
+  function paintedBg(d, el) {
+    for (; el && el !== d.documentElement; el = el.parentElement) {
+      const c = d.defaultView.getComputedStyle(el).backgroundColor.match(/[\d.]+/g);
+      if (c && (c[3] === undefined || Number(c[3]) > 0.5)) return c.slice(0, 3).map(Number);
+    }
+    return null;
+  }
+
+  /** Samples a grid over the mail; true when most of what you'd see is dark already. */
+  function designedDark(d) {
+    const w = d.documentElement.scrollWidth;
+    const h = Math.min(d.documentElement.scrollHeight, 1600);
+    let dark = 0;
+    let light = 0;
+    for (let i = 1; i <= 6; i++) {
+      for (let j = 1; j <= 6; j++) {
+        const el = d.elementFromPoint((w * i) / 7, (h * j) / 7);
+        if (!el) continue;
+        const bg = paintedBg(d, el);
+        const lum = bg ? (0.2126 * bg[0] + 0.7152 * bg[1] + 0.0722 * bg[2]) / 255 : 1;
+        lum < 0.35 ? dark++ : light++;
+      }
+    }
+    return dark > light;
+  }
+
+  const lumOf = (c) => (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255;
+  /** The element's own background colour (not inherited), or null when transparent. */
+  function ownBg(d, el) {
+    const c = d.defaultView.getComputedStyle(el).backgroundColor.match(/[\d.]+/g);
+    return c && (c[3] === undefined || Number(c[3]) > 0.5) ? c.slice(0, 3).map(Number) : null;
+  }
+
+  function applyDark(d) {
+    const style = d.getElementById('ax-dark');
+    if (!style || !designedDark(d)) return;
+    style.remove();
+    d.documentElement.style.background = DARK_BG;
+    d.documentElement.style.colorScheme = 'dark'; // dark scrollbars
+    // Newsletters often wrap a dark card in a white page/table: clear light wrappers around dark content,
+    // keep light boxes that are content themselves (no dark area inside).
+    const all = [d.body, ...d.body.querySelectorAll('*')];
+    const darkEls = all.filter((el) => {
+      const bg = ownBg(d, el);
+      return bg && lumOf(bg) < 0.35;
+    });
+    all.forEach((el) => {
+      const bg = ownBg(d, el);
+      if (bg && lumOf(bg) >= 0.35 && darkEls.some((x) => x !== el && el.contains(x))) {
+        el.style.setProperty('background', 'transparent', 'important');
+        el.removeAttribute('bgcolor');
+      }
+    });
   }
 
   function fitFrame(f) {
     try {
       const d = f.contentDocument;
       if (!d) return;
-      f.style.height = Math.max(120, d.documentElement.scrollHeight) + 'px';
+      applyDark(d);
+      // +20 leaves room for a horizontal scrollbar when a fixed-width newsletter is wider than the pane.
+      const wide = d.documentElement.scrollWidth > d.documentElement.clientWidth;
+      f.style.height = Math.max(120, d.documentElement.scrollHeight + (wide ? 20 : 0)) + 'px';
+      f.classList.add('ready');
       d.addEventListener('click', (e) => {
         const link = e.target.closest && e.target.closest('a[href]');
         if (!link) return;
@@ -111,6 +181,7 @@ views.mail = (() => {
     } catch (_) {
       /* cross-origin should not happen (allow-same-origin), ignore */
     }
+    f.classList.add('ready');
   }
 
   function renderReader() {
@@ -130,10 +201,12 @@ views.mail = (() => {
     const b = m.body;
     const k = key(accountId, uid);
     const allow = m.allowImages.has(k);
+    const original = m.original.has(k);
     el.innerHTML = `
       <div class="r-bar">
         <button class="btn ghost sm back" data-act="back" title="목록">${ic('back')}목록</button>
         <div class="actions">
+          ${b && b.html ? `<button class="btn sm ${original ? 'primary' : ''}" data-act="colors" title="${original ? '어둡게 보기' : '보낸 사람이 만든 원래 색으로 보기'}">${ic(original ? 'moon' : 'sun')}${original ? '어둡게' : '원본 색'}</button>` : ''}
           <button class="btn sm" data-act="toggle-seen" title="${r.seen ? '안 읽음으로 표시' : '읽음으로 표시'}">${ic(r.seen ? 'mail' : 'mailOpen')}${r.seen ? '안 읽음' : '읽음'}</button>
           <button class="btn sm" data-act="webmail" title="${a ? esc(a.name) : ''} 웹메일에서 열기 (답장은 여기서)">${ic('external')}웹에서 열기</button>
           <button class="btn sm danger" data-act="delete">${ic('trash')}삭제</button>
@@ -158,7 +231,7 @@ views.mail = (() => {
     const f = $('.mailframe', el);
     if (f) {
       f.addEventListener('load', () => fitFrame(f));
-      f.srcdoc = srcdoc(b, allow);
+      f.srcdoc = srcdoc(b, allow, original);
     }
   }
 
@@ -317,6 +390,10 @@ views.mail = (() => {
         break;
       case 'images':
         m.allowImages.add(k);
+        renderReader();
+        break;
+      case 'colors':
+        m.original.has(k) ? m.original.delete(k) : m.original.add(k);
         renderReader();
         break;
       case 'save-contact':

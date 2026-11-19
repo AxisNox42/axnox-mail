@@ -55,6 +55,13 @@
               attachments: [{ name: '분기리뷰_자료.pdf', size: 482113 }],
               has_remote_images: true,
             }
+          : i === 2
+          ? {
+              html: `<table width="100%" bgcolor="#ffffff" cellpadding="0" cellspacing="0"><tr><td align="center"><table width="560" style="background:#000;color:#fff;font-family:sans-serif" cellpadding="24"><tr><td><p style="text-align:center;font-size:22px;color:#4285f4"><b>G</b></p><p>Nox님, 안녕하세요.</p><p>개인 정보 보호 설정이 업데이트됩니다. <a href="https://example.com/settings" style="color:#8ab4f8">첫 번째 설정</a>을 확인하세요.</p><p>감사합니다.<br>Gemini팀</p></td></tr></table></td></tr></table>`,
+              text: null,
+              attachments: [],
+              has_remote_images: false,
+            }
           : { html: null, text: snip + '\n\n감사합니다.', attachments: att ? [{ name: '휴가신청서.hwp', size: 23552 }] : [], has_remote_images: false },
     }));
     contacts = [
