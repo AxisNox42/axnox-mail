@@ -59,6 +59,26 @@ pub fn login_names(provider: Provider, email: &str) -> Vec<String> {
     }
 }
 
+/// Turns the server's refusal text into a Korean explanation, keeping the server's words at the end.
+/// Always starts with "로그인 실패" so the account shows the login-failed state.
+pub fn login_error(provider: Provider, email: &str, server: &str) -> String {
+    let s = server.to_lowercase();
+    let hint = match provider {
+        Provider::Gmail if s.contains("application-specific password required") => {
+            "앱 비밀번호가 아니라 일반 비밀번호가 입력됐습니다. Google 계정 → 앱 비밀번호에서 16자리 비밀번호를 만들어 넣으세요".to_string()
+        }
+        Provider::Gmail if s.contains("web browser") || s.contains("webalert") || s.contains("web login") => {
+            "Google이 보안 확인을 요구합니다. 브라우저에서 이 계정으로 Gmail에 로그인해 확인한 뒤 다시 시도하세요".to_string()
+        }
+        Provider::Gmail if s.contains("authenticationfailed") || s.contains("invalid credentials") => format!(
+            "앱 비밀번호가 맞지 않습니다. 비밀번호를 {email} 계정에서 만들었는지 확인하세요 (브라우저에 다른 Google 계정으로 로그인된 채 만들면 그 계정용 비밀번호가 됩니다). Google 비밀번호를 바꾸면 기존 앱 비밀번호는 모두 취소됩니다"
+        ),
+        Provider::Gmail => "Gmail이 로그인을 거부했습니다".to_string(),
+        Provider::Naver => "네이버 메일 환경설정에서 IMAP/SMTP 사용이 켜져 있는지, 2단계 인증을 쓰면 애플리케이션 비밀번호를 넣었는지 확인하세요".to_string(),
+    };
+    format!("로그인 실패: {hint} (서버 응답: {})", server.trim())
+}
+
 pub fn connect(provider: Provider, email: &str, password: &str) -> Result<Box<dyn MailServer + Send>> {
     let mut last = String::new();
     for user in login_names(provider, email) {
@@ -81,7 +101,7 @@ fn connect_as(provider: Provider, user: &str, password: &str) -> Result<Box<dyn 
     let mut client = imap::Client::new(tls);
     client.read_greeting().map_err(net)?;
     let s = client.login(user, password.trim()).map_err(|(e, _)| match e {
-        imap::Error::No(_) | imap::Error::Bad(_) => "로그인 실패: 앱 비밀번호를 확인하세요".to_string(),
+        imap::Error::No(msg) | imap::Error::Bad(msg) => login_error(provider, user, &msg),
         other => net(other),
     })?;
     Ok(Box::new(ImapServer { s }))
