@@ -1,1 +1,78 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>AxNox Mail</title></head><body></body></html>
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AxNox Mail</title>
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="win">
+  <div class="titlebar" data-tauri-drag-region>
+    <div class="brand"><i></i><b>AxNox</b> Mail</div>
+    <div class="wc">
+      <button id="btn-min" title="최소화"><i data-ic="min"></i></button>
+      <button id="btn-max" title="최대화"><i data-ic="max"></i></button>
+      <button id="btn-close" title="닫기 (트레이에서 계속 확인)"><i data-ic="x"></i></button>
+    </div>
+  </div>
+  <div class="body">
+    <nav class="nav">
+      <button class="tab active" data-view="mail" data-account="" title="모든 계정">
+        <i data-ic="inbox"></i><span>모든 계정</span><em class="cnt num" id="cnt-all"></em>
+      </button>
+      <div class="acct-list" id="acct-list"></div>
+      <div class="sep"></div>
+      <button class="tab" data-view="contacts" title="연락처"><i data-ic="user"></i><span>연락처</span></button>
+      <button class="tab" data-view="settings" title="설정"><i data-ic="gear"></i><span>설정</span></button>
+      <div class="spacer"></div>
+      <div class="status" id="status">
+        <i class="dot"></i><span id="status-text">확인 전</span>
+        <button class="btn ghost sm icon" id="btn-check" title="지금 확인"><i data-ic="refresh"></i></button>
+      </div>
+    </nav>
+    <main class="main">
+      <div class="errbar" id="errbar" hidden>
+        <span id="errtext"></span>
+        <button class="btn ghost sm" id="errclose" title="닫기"><i data-ic="x"></i></button>
+      </div>
+      <section class="page active" id="view-mail">
+        <div class="list-pane">
+          <div class="list-head">
+            <div class="list-title">
+              <h2 id="list-title">모든 계정</h2>
+              <button class="btn ghost sm" id="from-clear" hidden title="필터 해제"><i data-ic="x"></i><span id="from-label"></span></button>
+            </div>
+            <input class="search" id="search" type="search" placeholder="보낸 사람·제목 검색" autocomplete="off">
+            <div class="filters" role="tablist">
+              <button class="chip active" data-filter="all">전체</button>
+              <button class="chip" data-filter="unread">안 읽음</button>
+              <button class="chip" data-filter="contacts">연락처만</button>
+            </div>
+            <div class="bulk" id="bulk" hidden>
+              <span class="num" id="bulk-count"></span>
+              <button class="btn sm" id="bulk-read">읽음</button>
+              <button class="btn sm" id="bulk-unread">안 읽음</button>
+              <button class="btn sm danger" id="bulk-del"><i data-ic="trash"></i>삭제</button>
+              <button class="btn ghost sm" id="bulk-clear">선택 해제</button>
+            </div>
+          </div>
+          <div class="rows" id="rows"></div>
+        </div>
+        <div class="reader" id="reader"></div>
+      </section>
+      <section class="page pad" id="view-contacts"></section>
+      <section class="page pad" id="view-settings"></section>
+    </main>
+  </div>
+</div>
+<script src="mock-tauri.js"></script>
+<script src="icons.js"></script>
+<script src="api.js"></script>
+<script src="main.js"></script>
+<script src="views/mail.js"></script>
+<script src="views/contacts.js"></script>
+<script src="views/settings.js"></script>
+</body>
+</html>
