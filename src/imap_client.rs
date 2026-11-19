@@ -21,7 +21,8 @@ pub trait MailServer {
     fn logout(&mut self);
 }
 
-const TRASH_NAMES: [&str; 4] = ["[Gmail]/휴지통", "[Gmail]/Trash", "Deleted Messages", "휴지통"];
+/// Servers send non-ASCII names in modified UTF-7 (휴지통 = `&1zTJwNG1-`); both spellings are listed.
+const TRASH_NAMES: [&str; 6] = ["[Gmail]/&1zTJwNG1-", "[Gmail]/휴지통", "[Gmail]/Trash", "Deleted Messages", "&1zTJwNG1-", "휴지통"];
 
 /// `\Trash` special-use attribute wins; otherwise the first known name (in `TRASH_NAMES` order).
 pub fn find_trash(folders: &[(String, Vec<String>)]) -> Option<String> {
@@ -48,7 +49,29 @@ fn net(e: impl std::fmt::Display) -> String {
     format!("연결 실패: {e}")
 }
 
+/// Login names to try in order. Naver's IMAP login is the Naver ID; the full address is tried first
+/// and the bare ID second, so either form typed by the user works.
+pub fn login_names(provider: Provider, email: &str) -> Vec<String> {
+    let email = email.trim().to_string();
+    match (provider, email.split_once('@')) {
+        (Provider::Naver, Some((id, _))) => vec![email.clone(), id.to_string()],
+        _ => vec![email],
+    }
+}
+
 pub fn connect(provider: Provider, email: &str, password: &str) -> Result<Box<dyn MailServer + Send>> {
+    let mut last = String::new();
+    for user in login_names(provider, email) {
+        match connect_as(provider, &user, password) {
+            Ok(s) => return Ok(s),
+            Err(e) if e.starts_with("로그인 실패") => last = e,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(last)
+}
+
+fn connect_as(provider: Provider, user: &str, password: &str) -> Result<Box<dyn MailServer + Send>> {
     let host = provider.host();
     let addr = (host, 993).to_socket_addrs().map_err(net)?.next().ok_or_else(|| net("주소를 찾을 수 없습니다"))?;
     let tcp = TcpStream::connect_timeout(&addr, TIMEOUT).map_err(net)?;
@@ -57,7 +80,7 @@ pub fn connect(provider: Provider, email: &str, password: &str) -> Result<Box<dy
     let tls = TlsConnector::new().map_err(net)?.connect(host, tcp).map_err(net)?;
     let mut client = imap::Client::new(tls);
     client.read_greeting().map_err(net)?;
-    let s = client.login(email.trim(), password.trim()).map_err(|(e, _)| match e {
+    let s = client.login(user, password.trim()).map_err(|(e, _)| match e {
         imap::Error::No(_) | imap::Error::Bad(_) => "로그인 실패: 앱 비밀번호를 확인하세요".to_string(),
         other => net(other),
     })?;

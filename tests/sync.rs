@@ -1,4 +1,11 @@
-use axnox_mail::imap_client::{MailServer, find_trash};
+use axnox_mail::imap_client::{MailServer, find_trash, login_names};
+use axnox_mail::model::Provider;
+
+#[test]
+fn naver_login_tries_full_address_then_id() {
+    assert_eq!(login_names(Provider::Naver, " me@naver.com "), vec!["me@naver.com", "me"]);
+    assert_eq!(login_names(Provider::Gmail, "me@gmail.com"), vec!["me@gmail.com"]);
+}
 use axnox_mail::model::{MsgHeader, Result};
 use axnox_mail::store::Store;
 use axnox_mail::sync::sync_account;
@@ -162,4 +169,6 @@ fn find_trash_prefers_special_use_then_names() {
     assert_eq!(find_trash(&f(&[("INBOX", &[]), ("[Gmail]/휴지통", &["\\HasNoChildren"])])).as_deref(), Some("[Gmail]/휴지통"));
     assert_eq!(find_trash(&f(&[("Deleted Messages", &[])])).as_deref(), Some("Deleted Messages"));
     assert_eq!(find_trash(&f(&[("INBOX", &[])])), None);
+    // IMAP sends non-ASCII folder names in modified UTF-7: 휴지통 = &1zTJwNG1-
+    assert_eq!(find_trash(&f(&[("INBOX", &[]), ("[Gmail]/&1zTJwNG1-", &[])])).as_deref(), Some("[Gmail]/&1zTJwNG1-"));
 }
