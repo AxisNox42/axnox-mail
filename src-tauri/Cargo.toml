@@ -1,0 +1,28 @@
+[package]
+name = "axnox-mail-app"
+version = "0.1.0"
+description = "AxNox Mail - Gmail/Naver unified inbox"
+edition = "2021"
+
+[[bin]]
+name = "axnox-mail"
+path = "src/main.rs"
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[dependencies]
+axnox_mail = { path = ".." }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = "0.4"
+tauri = { version = "2.12.5", features = ["tray-icon"] }
+tauri-plugin-single-instance = "2.5.5"
+tauri-plugin-window-state = "2.5.0"
+tauri-plugin-autostart = "2.7.0"
+tauri-plugin-opener = "2"
+tauri-winrt-notification = "0.7"
+
+[build-dependencies]
+tauri-build = { version = "2.7.4", features = [] }

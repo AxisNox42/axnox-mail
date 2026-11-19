@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect x="40" y="40" width="944" height="944" rx="200" fill="#0c0c10" stroke="#a0b4ff" stroke-opacity=".35" stroke-width="6"/>
+  <g fill="none" stroke="#a0b4ff" stroke-linecap="round" stroke-linejoin="round">
+    <!-- note body with folded corner -->
+    <path d="M312 272 H562 L712 422 V752 H312 Z" stroke-width="56"/>
+    <path d="M562 272 V422 H712" stroke-width="56"/>
+    <!-- text lines -->
+    <path d="M412 508 H612" stroke-width="44"/>
+    <path d="M412 588 H612" stroke-width="44"/>
+    <path d="M412 668 H520" stroke-width="44"/>
+  </g>
+</svg>

@@ -1,0 +1,1 @@
+//! AxNox Mail core library.

@@ -1,0 +1,45 @@
+:root{
+  --bg:#0c0c10;
+  --glass:rgba(255,255,255,.05);
+  --glass-hi:rgba(255,255,255,.08);
+  --line:rgba(255,255,255,.10);
+  --accent:rgba(160,180,255,.35);
+  --accent-solid:#a0b4ff;
+  --text:rgba(255,255,255,.92);
+  --text-2:rgba(255,255,255,.55);
+  --text-3:rgba(255,255,255,.32);
+  --danger:#ff8a8a;
+  --ok:#8fd9b0;
+  --r:12px;
+  --ease:cubic-bezier(.2,.8,.2,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+html,body{background:var(--bg);color:var(--text);font:13px/1.5 "Pretendard","Segoe UI","Malgun Gothic",system-ui,sans-serif;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input{font:inherit;color:inherit}
+.label{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3)}
+
+.card{
+  background:var(--glass);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border:1px solid var(--line);
+  border-radius:var(--r);
+  transition:transform .28s var(--ease),border-color .28s var(--ease),background .28s var(--ease);
+}
+.card.lift:hover{transform:translateY(-3px);border-color:var(--accent);background:var(--glass-hi)}
+
+.btn{display:inline-flex;align-items:center;gap:7px;padding:7px 14px;border:1px solid var(--line);border-radius:8px;background:var(--glass);color:var(--text-2);transition:all .22s var(--ease)}
+.btn:hover{border-color:var(--accent);color:var(--text);transform:translateY(-1px)}
+.btn.primary{color:var(--text);border-color:var(--accent)}
+.btn.primary:hover{background:var(--accent)}
+.btn.ghost{border-color:transparent;background:none}
+.btn.ghost:hover{border-color:var(--line)}
+.btn.danger:hover{border-color:rgba(255,138,138,.4);color:var(--danger)}
+.btn.sm{padding:4px 10px;font-size:12px}
+.btn svg{width:14px;height:14px}
+
+.dot{width:6px;height:6px;border-radius:50%;background:var(--text-3);flex:none}
+
+svg.i{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.i.fill{fill:currentColor;stroke:none}
