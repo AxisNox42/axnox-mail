@@ -4,6 +4,7 @@ use axnox_mail::secret::Secrets;
 use axnox_mail::service::{Connector, Service, notify_filter};
 use axnox_mail::store::Store;
 use std::collections::{BTreeMap, HashMap};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 const NOW: i64 = 1_795_000_000;
@@ -19,27 +20,42 @@ fn raw(from: &str, subject: &str) -> Vec<u8> {
 struct Fake {
     email: String,
     boxes: Boxes,
+    /// Bumping the shared generation "drops" every open connection (like an idle server timeout).
+    generation: Arc<AtomicUsize>,
+    my_gen: usize,
+}
+
+impl Fake {
+    fn alive(&self) -> Result<()> {
+        if self.generation.load(Ordering::SeqCst) == self.my_gen { Ok(()) } else { Err("연결 실패: 서버가 연결을 끊었습니다".into()) }
+    }
 }
 
 impl MailServer for Fake {
     fn select_inbox(&mut self) -> Result<(u32, u32)> {
+        self.alive()?;
         Ok((1, 0))
     }
     fn search_since(&mut self, _: i64) -> Result<Vec<u32>> {
+        self.alive()?;
         Ok(self.boxes.lock().unwrap()[&self.email].keys().copied().collect())
     }
     fn fetch_headers(&mut self, uids: &[u32]) -> Result<Vec<(u32, bool, Vec<u8>)>> {
+        self.alive()?;
         let b = self.boxes.lock().unwrap();
         Ok(uids.iter().filter_map(|u| b[&self.email].get(u).map(|(s, r)| (*u, *s, r.clone()))).collect())
     }
     fn fetch_flags(&mut self, uids: &[u32]) -> Result<Vec<(u32, bool)>> {
+        self.alive()?;
         let b = self.boxes.lock().unwrap();
         Ok(uids.iter().filter_map(|u| b[&self.email].get(u).map(|(s, _)| (*u, *s))).collect())
     }
     fn fetch_body(&mut self, uid: u32) -> Result<Vec<u8>> {
+        self.alive()?;
         Ok(self.boxes.lock().unwrap()[&self.email][&uid].1.clone())
     }
     fn set_seen(&mut self, uids: &[u32], seen: bool) -> Result<()> {
+        self.alive()?;
         let mut b = self.boxes.lock().unwrap();
         for u in uids {
             b.get_mut(&self.email).unwrap().get_mut(u).unwrap().0 = seen;
@@ -47,6 +63,7 @@ impl MailServer for Fake {
         Ok(())
     }
     fn move_to_trash(&mut self, uids: &[u32]) -> Result<()> {
+        self.alive()?;
         let mut b = self.boxes.lock().unwrap();
         for u in uids {
             b.get_mut(&self.email).unwrap().remove(u);
@@ -75,6 +92,8 @@ struct Env {
     svc: Service,
     boxes: Boxes,
     secrets: MemSecrets,
+    connects: Arc<AtomicUsize>,
+    generation: Arc<AtomicUsize>,
     _dir: tempfile::TempDir,
 }
 
@@ -83,16 +102,21 @@ fn env() -> Env {
     let dir = tempfile::tempdir().unwrap();
     let boxes: Boxes = Default::default();
     let b2 = boxes.clone();
+    let connects = Arc::new(AtomicUsize::new(0));
+    let generation = Arc::new(AtomicUsize::new(0));
+    let (c2, g2) = (connects.clone(), generation.clone());
     let connect: Connector = Box::new(move |_p, email: &str, pw: &str| {
         if pw != "ok" {
             return Err("로그인 실패: 앱 비밀번호를 확인하세요".into());
         }
+        c2.fetch_add(1, Ordering::SeqCst);
         b2.lock().unwrap().entry(email.to_string()).or_default();
-        Ok(Box::new(Fake { email: email.to_string(), boxes: b2.clone() }) as Box<dyn MailServer + Send>)
+        let my_gen = g2.load(Ordering::SeqCst);
+        Ok(Box::new(Fake { email: email.to_string(), boxes: b2.clone(), generation: g2.clone(), my_gen }) as Box<dyn MailServer + Send>)
     });
     let secrets = MemSecrets::default();
     let svc = Service::new(dir.path().to_path_buf(), Store::open_memory().unwrap(), Box::new(secrets.clone()), connect);
-    Env { svc, boxes, secrets, _dir: dir }
+    Env { svc, boxes, secrets, connects, generation, _dir: dir }
 }
 
 fn put(e: &Env, email: &str, uid: u32, from: &str, subject: &str) {
@@ -158,8 +182,9 @@ fn check_all_marks_auth_failure_per_account() {
     let b = e.svc.add_account(Provider::Naver, "b@naver.com", "ok", "", "").unwrap();
     let first = e.svc.check_all(NOW);
     assert!(first.new.is_empty(), "first sync never notifies");
-    // A's password is revoked; B gets new mail.
+    // A's password is revoked (its open connection is dropped, so it must log in again); B gets new mail.
     e.secrets.set(&a.id, "revoked").unwrap();
+    e.generation.fetch_add(1, Ordering::SeqCst);
     put(&e, "b@naver.com", 2, "x@y.com", "second-b");
     let r = e.svc.check_all(NOW);
     assert_eq!(r.new.len(), 1);
@@ -235,4 +260,68 @@ fn notify_filter_respects_account_global_and_contacts_only() {
     assert_eq!(notify_filter(&r, &accts, &s, e.svc.store()).len(), 1);
     s.notify = false;
     assert!(notify_filter(&r, &accts, &s, e.svc.store()).is_empty());
+}
+
+fn put_attach(e: &Env, email: &str, uid: u32) {
+    let d = chrono::DateTime::from_timestamp(NOW, 0).unwrap().to_rfc2822();
+    let raw = format!("From: a@b.com\r\nSubject: att\r\nDate: {d}\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=X\r\n\r\n--X\r\nContent-Type: text/plain\r\n\r\nhi\r\n--X\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=a.pdf\r\n\r\nPDF\r\n--X--\r\n");
+    e.boxes.lock().unwrap().entry(email.into()).or_default().insert(uid, (false, raw.into_bytes()));
+}
+
+#[test]
+fn sessions_are_reused_across_operations() {
+    let e = env();
+    put(&e, "a@gmail.com", 1, "x@y.com", "one");
+    put(&e, "a@gmail.com", 2, "x@y.com", "two");
+    let a = e.svc.add_account(Provider::Gmail, "a@gmail.com", "ok", "", "").unwrap();
+    let after_add = e.connects.load(Ordering::SeqCst);
+    e.svc.check_all(NOW);
+    e.svc.check_all(NOW);
+    e.svc.message(&a.id, 1).unwrap();
+    e.svc.set_seen(&[(a.id.clone(), 2)], true).unwrap();
+    e.svc.delete(&[(a.id.clone(), 2)]).unwrap();
+    assert_eq!(e.connects.load(Ordering::SeqCst) - after_add, 1, "one login serves every later operation");
+}
+
+#[test]
+fn dropped_session_reconnects_once() {
+    let e = env();
+    put(&e, "a@gmail.com", 1, "x@y.com", "one");
+    let a = e.svc.add_account(Provider::Gmail, "a@gmail.com", "ok", "", "").unwrap();
+    e.svc.check_all(NOW);
+    e.generation.fetch_add(1, Ordering::SeqCst); // server closed the idle connection
+    let body = e.svc.message(&a.id, 1).unwrap();
+    assert!(body.text.unwrap().contains("body"));
+    put(&e, "a@gmail.com", 2, "x@y.com", "two");
+    e.generation.fetch_add(1, Ordering::SeqCst);
+    let r = e.svc.check_all(NOW);
+    assert_eq!(r.new.len(), 1);
+    assert_eq!(e.svc.accounts()[0].status, "ok");
+}
+
+#[test]
+fn prefetch_fills_recent_bodies_skipping_attachments() {
+    let e = env();
+    put(&e, "a@gmail.com", 1, "x@y.com", "one");
+    put(&e, "a@gmail.com", 2, "x@y.com", "two");
+    put_attach(&e, "a@gmail.com", 3);
+    let a = e.svc.add_account(Provider::Gmail, "a@gmail.com", "ok", "", "").unwrap();
+    e.svc.check_all(NOW);
+    assert_eq!(e.svc.prefetch_bodies(10), 2);
+    assert!(e.svc.cached_body(&a.id, 1).is_some());
+    assert!(e.svc.cached_body(&a.id, 2).is_some());
+    assert!(e.svc.cached_body(&a.id, 3).is_none(), "mail with attachments opens on demand");
+    assert!(!e.svc.store().header(&a.id, 1).unwrap().seen, "prefetch must not mark mail read");
+    assert!(!e.boxes.lock().unwrap()["a@gmail.com"][&1].0);
+    assert_eq!(e.svc.prefetch_bodies(10), 0, "nothing left to fetch");
+}
+
+#[test]
+fn show_images_setting_defaults_off_and_persists() {
+    let e = env();
+    assert!(!e.svc.settings().show_images);
+    let mut s = e.svc.settings();
+    s.show_images = true;
+    e.svc.save_settings(s).unwrap();
+    assert!(e.svc.settings().show_images);
 }

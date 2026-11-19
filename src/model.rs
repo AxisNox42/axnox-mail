@@ -48,11 +48,13 @@ pub struct Settings {
     pub notify: bool,
     pub notify_contacts_only: bool,
     pub autostart: bool,
+    /// Load remote images in every mail without asking (off = blocked until "이미지 표시").
+    pub show_images: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { interval_min: 3, notify: true, notify_contacts_only: false, autostart: false }
+        Settings { interval_min: 3, notify: true, notify_contacts_only: false, autostart: false, show_images: false }
     }
 }
 

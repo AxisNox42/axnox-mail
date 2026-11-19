@@ -19,7 +19,7 @@ views.settings = (() => {
 
   async function load() {
     try {
-      s.settings = await api.invoke('get_settings');
+      s.settings = state.settings = await api.invoke('get_settings');
     } catch (e) {
       showError(errText(e));
     }
@@ -113,6 +113,13 @@ views.settings = (() => {
           <label class="toggle-row"><input type="checkbox" id="autostart" ${st.autostart ? 'checked' : ''}><span class="tg"></span>Windows 시작 시 트레이에서 실행</label>
           <p class="note">창을 닫아도 트레이에서 계속 확인합니다. 완전히 끄려면 트레이 아이콘 → 종료.</p>
         </div>
+      </div>
+      <div class="set-sec">
+        <span class="label">메일 보기</span>
+        <div class="card set-card">
+          <label class="toggle-row"><input type="checkbox" id="show-images" ${st.show_images ? 'checked' : ''}><span class="tg"></span>외부 이미지 항상 표시</label>
+          <p class="note">끄면 메일을 열 때마다 이미지를 막고 "이미지 표시"를 눌러야 보입니다. 광고 메일이 열람 여부를 알 수 있는 추적 이미지도 막아 줍니다.</p>
+        </div>
       </div>`;
     if (s.adding) {
       const em = root.querySelector('[data-form=add] input[name=email]');
@@ -120,15 +127,15 @@ views.settings = (() => {
     }
   }
 
-  async function saveSettings() {
-    const next = {
-      interval_min: Number($('#interval', root).value),
-      notify: $('#notify', root).checked,
-      notify_contacts_only: $('#contacts-only', root).checked,
-      autostart: $('#autostart', root).checked,
-    };
+  async function saveForm() {
     try {
-      s.settings = await api.invoke('save_settings', { settings: next });
+      s.settings = await saveSettings({
+        interval_min: Number($('#interval', root).value),
+        notify: $('#notify', root).checked,
+        notify_contacts_only: $('#contacts-only', root).checked,
+        autostart: $('#autostart', root).checked,
+        show_images: $('#show-images', root).checked,
+      });
       clearError();
     } catch (e) {
       showError(errText(e));
@@ -163,7 +170,7 @@ views.settings = (() => {
   });
 
   root.addEventListener('change', (e) => {
-    if (e.target.matches('#interval,#notify,#contacts-only,#autostart')) saveSettings();
+    if (e.target.matches('#interval,#notify,#contacts-only,#autostart,#show-images')) saveForm();
   });
 
   root.addEventListener('submit', async (e) => {

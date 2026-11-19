@@ -5,6 +5,8 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
+const PREFETCH_PER_ACCOUNT: u32 = 30;
+
 #[derive(Clone, Default)]
 pub struct Wake(Arc<(Mutex<bool>, Condvar)>);
 
@@ -28,7 +30,7 @@ pub fn start(app: AppHandle, svc: Arc<Service>, wake: Wake) {
     std::thread::spawn(move || loop {
         let now = chrono::Utc::now().timestamp();
         let _ = app.emit("check-started", ());
-        let report = svc.check_all_with(now, &mut |v| {
+        let report = svc.check_all_with(now, &|v| {
             let _ = app.emit("sync-status", v);
         });
         let _ = app.emit("mail-updated", ());
@@ -38,6 +40,8 @@ pub fn start(app: AppHandle, svc: Arc<Service>, wake: Wake) {
         if !toasts.is_empty() && !ui::main_focused(&app) {
             toast::show(&app, &toasts, &svc.account_list());
         }
+        // Pre-download recent bodies (pooled connections are still open) so mail opens instantly.
+        svc.prefetch_bodies(PREFETCH_PER_ACCOUNT);
         let minutes = svc.settings().interval_min.max(1) as u64;
         wake.wait(Duration::from_secs(minutes * 60));
     });

@@ -74,6 +74,23 @@ pub fn list_messages(
 
 #[tauri::command]
 pub async fn get_message(app: AppHandle, st: State<'_, AppState>, account_id: String, uid: u32) -> Result<Body> {
+    // Cached (prefetched) body: show it now, mark it read on the server in the background.
+    if let Some(b) = st.svc.cached_body(&account_id, uid) {
+        let unseen = st.svc.store().header(&account_id, uid).map(|h| !h.seen).unwrap_or(false);
+        if unseen {
+            let _ = st.svc.store().set_seen(&account_id, &[uid], true);
+            let svc = st.svc.clone();
+            let app2 = app.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                if svc.set_seen(&[(account_id.clone(), uid)], true).is_err() {
+                    let _ = svc.store().set_seen(&account_id, &[uid], false);
+                }
+                changed(&app2);
+            });
+        }
+        changed(&app);
+        return Ok(b);
+    }
     let b = blocking(st.svc.clone(), move |s| s.message(&account_id, uid)).await?;
     changed(&app);
     Ok(b)

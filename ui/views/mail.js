@@ -200,7 +200,7 @@ views.mail = (() => {
     }
     const b = m.body;
     const k = key(accountId, uid);
-    const allow = m.allowImages.has(k);
+    const allow = m.allowImages.has(k) || !!state.settings.show_images;
     const original = m.original.has(k);
     el.innerHTML = `
       <div class="r-bar">
@@ -223,7 +223,7 @@ views.mail = (() => {
           <button class="btn sm ${r.starred_contact ? 'primary' : ''}" data-act="save-contact" title="${r.starred_contact ? '저장된 연락처' : '연락처에 저장'}">${ic(r.starred_contact ? 'starFill' : 'star')}${r.starred_contact ? '저장됨' : '저장'}</button>
         </div>
         ${b && b.attachments && b.attachments.length ? `<div class="atts">${b.attachments.map((x) => `<span class="att">${ic('clip')}${esc(x.name)} <em class="num">${fmtSize(x.size)}</em></span>`).join('')}</div>` : ''}
-        ${b && b.has_remote_images && !allow ? `<div class="imgbar">${ic('image')}<span>외부 이미지를 막았습니다 (추적 방지).</span><button class="btn sm" data-act="images">이미지 표시</button></div>` : ''}
+        ${b && b.has_remote_images && !allow ? `<div class="imgbar">${ic('image')}<span>외부 이미지를 막았습니다 (추적 방지).</span><button class="btn sm" data-act="images">이미지 표시</button><button class="btn sm ghost" data-act="images-always" title="설정 → 외부 이미지 항상 표시를 켭니다">항상 표시</button></div>` : ''}
         <div class="r-body">${
           !b ? '<div class="loading">불러오는 중…</div>' : b.html ? '<iframe class="mailframe" sandbox="allow-same-origin" title="메일 본문"></iframe>' : `<pre class="plain">${esc(b.text || '(본문 없음)')}</pre>`
         }</div>
@@ -391,6 +391,11 @@ views.mail = (() => {
       case 'images':
         m.allowImages.add(k);
         renderReader();
+        break;
+      case 'images-always':
+        saveSettings({ show_images: true })
+          .then(renderReader)
+          .catch((err) => showError(errText(err)));
         break;
       case 'colors':
         m.original.has(k) ? m.original.delete(k) : m.original.add(k);

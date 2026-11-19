@@ -45,6 +45,8 @@ pub struct Service {
     accounts: Mutex<Vec<Account>>,
     status: Mutex<HashMap<String, Status>>,
     settings: Mutex<Settings>,
+    /// One logged-in IMAP connection per account, kept between operations (TLS + login is the slow part).
+    sessions: Mutex<HashMap<String, Box<dyn MailServer + Send>>>,
 }
 
 const NO_PASSWORD: &str = "로그인 실패: 저장된 비밀번호가 없습니다. 설정에서 다시 입력하세요";
@@ -59,6 +61,11 @@ pub fn clean_password(pw: &str) -> String {
     pw.chars().filter(|c| !c.is_whitespace()).collect()
 }
 
+/// Errors that mean the connection itself is gone (worth one reconnect), as opposed to a refused command.
+fn is_connection_error(err: &str) -> bool {
+    err.starts_with("연결 실패")
+}
+
 fn status_of(err: &str) -> &'static str {
     if err.starts_with("로그인 실패") { "auth" } else { "offline" }
 }
@@ -67,7 +74,7 @@ impl Service {
     pub fn new(dir: PathBuf, store: Store, secrets: Box<dyn Secrets>, connect: Connector) -> Service {
         let accounts = config::load_accounts(&dir);
         let settings = config::load_settings(&dir);
-        Service { dir, store, secrets, connect, accounts: Mutex::new(accounts), status: Mutex::new(HashMap::new()), settings: Mutex::new(settings) }
+        Service { dir, store, secrets, connect, accounts: Mutex::new(accounts), status: Mutex::new(HashMap::new()), settings: Mutex::new(settings), sessions: Mutex::new(HashMap::new()) }
     }
 
     pub fn store(&self) -> &Store {
@@ -156,6 +163,7 @@ impl Service {
             self.test_connection(cur.provider, &cur.email, &pw)?;
             self.secrets.set(id, &pw)?;
             lock(&self.status).remove(id);
+            self.drop_session(id);
         }
         let mut list = lock(&self.accounts);
         let a = list.iter_mut().find(|a| a.id == id).ok_or("계정을 찾을 수 없습니다")?;
@@ -182,6 +190,7 @@ impl Service {
         drop(list);
         self.store.delete_account(id)?;
         self.secrets.delete(id);
+        self.drop_session(id);
         lock(&self.status).remove(id);
         Ok(())
     }
@@ -191,6 +200,70 @@ impl Service {
         let mut s = (self.connect)(a.provider, &a.email, &pw)?;
         s.select_inbox()?;
         Ok(s)
+    }
+
+    fn drop_session(&self, id: &str) {
+        if let Some(mut s) = lock(&self.sessions).remove(id) {
+            s.logout();
+        }
+    }
+
+    /// Runs `f` on the account's pooled connection (opening one if needed). A pooled connection the
+    /// server has since closed is replaced once; the connection goes back to the pool unless it broke.
+    fn with_session<T>(&self, a: &Account, mut f: impl FnMut(&mut dyn MailServer) -> Result<T>) -> Result<T> {
+        let pooled = lock(&self.sessions).remove(&a.id);
+        let fresh = pooled.is_none();
+        let mut s = match pooled {
+            Some(s) => s,
+            None => self.open(a)?,
+        };
+        let mut r = f(s.as_mut());
+        if let Err(e) = &r {
+            if is_connection_error(e) && !fresh {
+                s = self.open(a)?;
+                r = f(s.as_mut());
+            }
+        }
+        match &r {
+            Err(e) if is_connection_error(e) => {}
+            _ => {
+                // Another thread may have pooled its own connection meanwhile; keep one.
+                lock(&self.sessions).entry(a.id.clone()).or_insert(s);
+            }
+        }
+        r
+    }
+
+    pub fn cached_body(&self, acct: &str, uid: u32) -> Option<Body> {
+        self.store.body(acct, uid).and_then(|j| serde_json::from_str(&j).ok())
+    }
+
+    fn fetch_and_cache(&self, srv: &mut dyn MailServer, acct: &str, uid: u32) -> Result<Body> {
+        let b = body_from_raw(&srv.fetch_body(uid)?);
+        self.store.set_body(acct, uid, &serde_json::to_string(&b).unwrap_or_default())?;
+        Ok(b)
+    }
+
+    /// Downloads bodies of the newest uncached mail (up to `per_account` each, no attachments) so they
+    /// open instantly. Does not mark anything read. Returns how many bodies were fetched.
+    pub fn prefetch_bodies(&self, per_account: u32) -> usize {
+        let mut n = 0;
+        for a in self.account_list() {
+            let uids = self.store.uids_without_body(&a.id, per_account);
+            if uids.is_empty() || lock(&self.status).get(&a.id).map(|s| s.status == "auth").unwrap_or(false) {
+                continue;
+            }
+            let _ = self.with_session(&a, |srv| {
+                for &uid in &uids {
+                    if self.store.body(&a.id, uid).is_none() {
+                        self.fetch_and_cache(srv, &a.id, uid)?;
+                        n += 1;
+                    }
+                }
+                Ok(())
+            });
+        }
+        n
     }
 
     fn set_status(&self, id: &str, status: &str, error: Option<String>, now: Option<i64>) {
@@ -204,36 +277,40 @@ impl Service {
     }
 
     pub fn check_all(&self, now: i64) -> CheckReport {
-        self.check_all_with(now, &mut |_| {})
+        self.check_all_with(now, &|_| {})
     }
 
-    /// Checks every account independently; one failure never stops the others.
+    /// Checks every account at the same time (one thread each); one failure never stops the others.
     /// `progress` is called with each account's view as its state changes.
-    pub fn check_all_with(&self, now: i64, progress: &mut dyn FnMut(&AccountView)) -> CheckReport {
-        let mut report = CheckReport::default();
-        for a in self.account_list() {
-            self.set_status(&a.id, "syncing", None, None);
-            progress(&self.view(&a, &self.store.unread_counts()));
-            let result = self.open(&a).and_then(|mut s| {
-                let r = sync_account(s.as_mut(), &self.store, &a.id, now);
-                s.logout();
-                r
-            });
-            // The account may have been removed while we were talking to the server.
-            if !self.account_list().iter().any(|x| x.id == a.id) {
-                let _ = self.store.delete_account(&a.id);
-                continue;
+    pub fn check_all_with(&self, now: i64, progress: &(dyn Fn(&AccountView) + Sync)) -> CheckReport {
+        let report = Mutex::new(CheckReport::default());
+        std::thread::scope(|scope| {
+            for a in self.account_list() {
+                let report = &report;
+                scope.spawn(move || {
+                    self.set_status(&a.id, "syncing", None, None);
+                    progress(&self.view(&a, &self.store.unread_counts()));
+                    let result = self.with_session(&a, |srv| sync_account(srv, &self.store, &a.id, now));
+                    // The account may have been removed while we were talking to the server.
+                    if !self.account_list().iter().any(|x| x.id == a.id) {
+                        let _ = self.store.delete_account(&a.id);
+                        self.drop_session(&a.id);
+                        return;
+                    }
+                    match result {
+                        Ok(out) => {
+                            self.set_status(&a.id, "ok", None, Some(now));
+                            lock(report).new.extend(out.new.into_iter().map(|h| (a.id.clone(), h)));
+                        }
+                        Err(e) => self.set_status(&a.id, status_of(&e), Some(e), Some(now)),
+                    }
+                    progress(&self.view(&a, &self.store.unread_counts()));
+                });
             }
-            match result {
-                Ok(out) => {
-                    self.set_status(&a.id, "ok", None, Some(now));
-                    report.new.extend(out.new.into_iter().map(|h| (a.id.clone(), h)));
-                }
-                Err(e) => self.set_status(&a.id, status_of(&e), Some(e), Some(now)),
-            }
-            progress(&self.view(&a, &self.store.unread_counts()));
-        }
-        report
+        });
+        let mut r = report.into_inner().unwrap_or_else(|p| p.into_inner());
+        r.new.sort_by_key(|(_, h)| h.date);
+        r
     }
 
     fn account(&self, id: &str) -> Result<Account> {
@@ -244,32 +321,20 @@ impl Service {
     pub fn message(&self, acct: &str, uid: u32) -> Result<Body> {
         let a = self.account(acct)?;
         let seen = self.store.header(acct, uid).map(|h| h.seen).unwrap_or(false);
-        let cached = self.store.body(acct, uid).and_then(|j| serde_json::from_str::<Body>(&j).ok());
+        let cached = self.cached_body(acct, uid);
         if let (Some(b), true) = (&cached, seen) {
             return Ok(b.clone());
         }
-        let mut s = self.open(&a)?;
-        let body = match cached {
-            Some(b) => b,
-            None => {
-                let raw = s.fetch_body(uid);
-                let raw = match raw {
-                    Ok(r) => r,
-                    Err(e) => {
-                        s.logout();
-                        return Err(e);
-                    }
-                };
-                let b = body_from_raw(&raw);
-                self.store.set_body(acct, uid, &serde_json::to_string(&b).unwrap_or_default())?;
-                b
+        self.with_session(&a, |srv| {
+            let b = match &cached {
+                Some(b) => b.clone(),
+                None => self.fetch_and_cache(srv, acct, uid)?,
+            };
+            if !seen && srv.set_seen(&[uid], true).is_ok() {
+                self.store.set_seen(acct, &[uid], true)?;
             }
-        };
-        if !seen && s.set_seen(&[uid], true).is_ok() {
-            self.store.set_seen(acct, &[uid], true)?;
-        }
-        s.logout();
-        Ok(body)
+            Ok(b)
+        })
     }
 
     fn by_account(ids: &[(String, u32)]) -> HashMap<&str, Vec<u32>> {
@@ -283,10 +348,7 @@ impl Service {
     pub fn set_seen(&self, ids: &[(String, u32)], seen: bool) -> Result<()> {
         for (acct, uids) in Self::by_account(ids) {
             let a = self.account(acct)?;
-            let mut s = self.open(&a)?;
-            let r = s.set_seen(&uids, seen);
-            s.logout();
-            r?;
+            self.with_session(&a, |srv| srv.set_seen(&uids, seen))?;
             self.store.set_seen(acct, &uids, seen)?;
         }
         Ok(())
@@ -295,10 +357,7 @@ impl Service {
     pub fn delete(&self, ids: &[(String, u32)]) -> Result<()> {
         for (acct, uids) in Self::by_account(ids) {
             let a = self.account(acct)?;
-            let mut s = self.open(&a)?;
-            let r = s.move_to_trash(&uids);
-            s.logout();
-            r?;
+            self.with_session(&a, |srv| srv.move_to_trash(&uids))?;
             self.store.remove(acct, &uids)?;
         }
         Ok(())

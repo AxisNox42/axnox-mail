@@ -30,7 +30,22 @@ const state = {
   accounts: [],
   checking: false,
   lastCheck: null,
+  settings: { show_images: false },
 };
+
+async function loadSettings() {
+  try {
+    state.settings = await api.invoke('get_settings');
+  } catch (e) {
+    showError(errText(e));
+  }
+}
+
+/** Save one or more settings fields; keeps `state.settings` current for every view. */
+async function saveSettings(patch) {
+  state.settings = await api.invoke('save_settings', { settings: { ...state.settings, ...patch } });
+  return state.settings;
+}
 const views = {};
 
 function accountById(id) {
@@ -161,7 +176,7 @@ function init() {
   });
 
   showWarnings();
-  loadAccounts().then(() => setView('mail', null));
+  Promise.all([loadAccounts(), loadSettings()]).then(() => setView('mail', null));
 }
 
 window.addEventListener('DOMContentLoaded', init);

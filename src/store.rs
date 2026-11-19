@@ -200,6 +200,15 @@ impl Store {
             .flatten()
     }
 
+    /// Newest mail whose body is not cached yet, skipping mail with attachments (large downloads).
+    pub fn uids_without_body(&self, acct: &str, limit: u32) -> Vec<u32> {
+        let c = self.c();
+        let mut st = c
+            .prepare("SELECT uid FROM messages WHERE account_id=?1 AND body IS NULL AND has_attach=0 ORDER BY date DESC, uid DESC LIMIT ?2")
+            .unwrap();
+        st.query_map(params![acct, limit], |r| r.get(0)).unwrap().filter_map(|x| x.ok()).collect()
+    }
+
     pub fn set_body(&self, acct: &str, uid: u32, json: &str) -> Result<()> {
         self.c().execute("UPDATE messages SET body=?3 WHERE account_id=?1 AND uid=?2", params![acct, uid, json]).map_err(e)?;
         Ok(())
