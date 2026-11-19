@@ -53,6 +53,12 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
 }
 
+/// App passwords never contain whitespace; Google displays them in groups ("abcd efgh ijkl mnop"),
+/// so every space (incl. NBSP/tab from copy-paste) is dropped.
+pub fn clean_password(pw: &str) -> String {
+    pw.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
 fn status_of(err: &str) -> &'static str {
     if err.starts_with("로그인 실패") { "auth" } else { "offline" }
 }
@@ -106,7 +112,7 @@ impl Service {
     }
 
     pub fn test_connection(&self, p: Provider, email: &str, pw: &str) -> Result<()> {
-        let mut s = (self.connect)(p, email, pw)?;
+        let mut s = (self.connect)(p, email.trim(), &clean_password(pw))?;
         let r = s.select_inbox().map(|_| ());
         s.logout();
         r
@@ -117,13 +123,14 @@ impl Service {
         if !email.contains('@') {
             return Err("이메일 주소를 입력하세요".into());
         }
-        if pw.trim().is_empty() {
+        let pw = clean_password(pw);
+        if pw.is_empty() {
             return Err("앱 비밀번호를 입력하세요".into());
         }
         if self.account_list().iter().any(|a| a.email == email) {
             return Err("이미 추가된 계정입니다".into());
         }
-        self.test_connection(p, &email, pw)?;
+        self.test_connection(p, &email, &pw)?;
         let a = Account {
             id: uuid::Uuid::new_v4().to_string(),
             provider: p,
@@ -132,7 +139,7 @@ impl Service {
             email,
             notify: true,
         };
-        self.secrets.set(&a.id, pw.trim())?;
+        self.secrets.set(&a.id, &pw)?;
         let mut list = lock(&self.accounts);
         list.push(a.clone());
         if let Err(e) = self.save_accounts(&list) {
@@ -145,9 +152,9 @@ impl Service {
 
     pub fn update_account(&self, id: &str, name: &str, color: &str, notify: bool, pw: Option<&str>) -> Result<Account> {
         let cur = self.account_list().into_iter().find(|a| a.id == id).ok_or("계정을 찾을 수 없습니다")?;
-        if let Some(pw) = pw.map(str::trim).filter(|p| !p.is_empty()) {
-            self.test_connection(cur.provider, &cur.email, pw)?;
-            self.secrets.set(id, pw)?;
+        if let Some(pw) = pw.map(clean_password).filter(|p| !p.is_empty()) {
+            self.test_connection(cur.provider, &cur.email, &pw)?;
+            self.secrets.set(id, &pw)?;
             lock(&self.status).remove(id);
         }
         let mut list = lock(&self.accounts);

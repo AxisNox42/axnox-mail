@@ -152,6 +152,16 @@ views.settings = (() => {
     }
   }
 
+  // App passwords have no spaces; Google shows them as "abcd efgh ijkl mnop". Drop spaces as typed/pasted
+  // (Rust strips them again before use).
+  root.addEventListener('input', (e) => {
+    const t = e.target;
+    if (t.name !== 'password' || !/\s/.test(t.value)) return;
+    const pos = t.selectionStart - (t.value.slice(0, t.selectionStart).match(/\s/g) || []).length;
+    t.value = t.value.replace(/\s+/g, '');
+    t.setSelectionRange(pos, pos);
+  });
+
   root.addEventListener('change', (e) => {
     if (e.target.matches('#interval,#notify,#contacts-only,#autostart')) saveSettings();
   });

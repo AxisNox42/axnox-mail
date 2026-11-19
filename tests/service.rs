@@ -116,6 +116,17 @@ fn add_requires_successful_login() {
 }
 
 #[test]
+fn app_password_spaces_are_removed() {
+    // Google shows app passwords as "abcd efgh ijkl mnop"; pasted spaces must not break login.
+    let e = env();
+    assert!(e.svc.test_connection(Provider::Gmail, "a@gmail.com", " o k ").is_ok());
+    let a = e.svc.add_account(Provider::Gmail, "a@gmail.com", "o\u{a0}k\t", "", "").unwrap();
+    assert_eq!(e.secrets.get(&a.id).as_deref(), Some("ok"));
+    e.svc.update_account(&a.id, "", "", true, Some("o k")).unwrap();
+    assert_eq!(e.secrets.get(&a.id).as_deref(), Some("ok"));
+}
+
+#[test]
 fn duplicate_email_rejected() {
     let e = env();
     e.svc.add_account(Provider::Gmail, "a@gmail.com", "ok", "", "").unwrap();
