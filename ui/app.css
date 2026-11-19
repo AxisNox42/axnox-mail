@@ -173,7 +173,8 @@ select option{background:#16161c}
 .sw input:checked+span{box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--c)}
 .set-card{padding:14px 18px;display:flex;flex-direction:column;gap:12px}
 .set-row{display:flex;justify-content:space-between;align-items:center;gap:16px}
-label.toggle-row{flex-direction:row;align-items:center;gap:10px;cursor:pointer}
+/* display:flex here too: settings toggles are not inside a <form>, so `form label` never applies */
+label.toggle-row{display:flex;flex-direction:row;align-items:center;gap:10px;cursor:pointer}
 .toggle-row input{display:none}
 .tg{width:32px;height:18px;border-radius:20px;background:var(--glass-hi);border:1px solid var(--line);position:relative;flex:none;transition:background .25s var(--ease)}
 .tg::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--text-2);transition:transform .25s var(--ease),background .25s}
