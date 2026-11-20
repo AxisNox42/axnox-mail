@@ -30,7 +30,7 @@ const state = {
   accounts: [],
   checking: false,
   lastCheck: null,
-  settings: { show_images: false, theme: 'dark' },
+  settings: { show_images: false, theme: 'dark', font: '', zoom: 100 },
 };
 
 async function loadSettings() {
@@ -43,10 +43,17 @@ async function loadSettings() {
 }
 
 /** Save one or more settings fields; keeps `state.settings` current for every view. */
-async function saveSettings(patch) {
-  state.settings = await api.invoke('save_settings', { settings: { ...state.settings, ...patch } });
-  applyTheme();
-  return state.settings;
+// Saves run one after another and each builds on the previous result, so two quick changes (a click
+// plus Ctrl+0, say) never overwrite each other with a stale copy.
+let settingsQueue = Promise.resolve();
+function saveSettings(patch) {
+  const run = settingsQueue.then(async () => {
+    state.settings = await api.invoke('save_settings', { settings: { ...state.settings, ...patch } });
+    applyTheme();
+    return state.settings;
+  });
+  settingsQueue = run.catch(() => {});
+  return run;
 }
 
 // ---- theme: "dark" | "light" | "system" (follows Windows) ----
@@ -56,7 +63,15 @@ function currentTheme() {
   const t = state.settings.theme || 'dark';
   return t === 'system' ? (systemLight.matches ? 'light' : 'dark') : t;
 }
+const ZOOMS = [80, 90, 100, 110, 125, 150, 175];
+const DEFAULT_FONT = '"Pretendard","Segoe UI","Malgun Gothic",system-ui,sans-serif';
+/** CSS font-family value for the app and for mail without its own font. */
+function fontStack() {
+  const f = (state.settings.font || '').replace(/["'`\\;{}<>]/g, '');
+  return f ? `"${f}",${DEFAULT_FONT}` : DEFAULT_FONT;
+}
 function applyTheme() {
+  document.documentElement.style.setProperty('--font-ui', fontStack());
   const t = currentTheme();
   if (document.documentElement.dataset.theme === t) return;
   document.documentElement.dataset.theme = t;
@@ -66,6 +81,39 @@ function applyTheme() {
   window.dispatchEvent(new Event('themechange'));
 }
 systemLight.addEventListener('change', applyTheme);
+
+/** One step bigger (+1) / smaller (-1), or back to 100% (0). Rust applies the zoom on save. */
+let zoomWanted = null; // last requested step, so fast Ctrl+wheel steps add up before saves return
+function stepZoom(dir) {
+  const cur = zoomWanted || state.settings.zoom || 100;
+  let i = ZOOMS.indexOf(cur);
+  if (i < 0) i = ZOOMS.indexOf(100);
+  const next = dir === 0 ? 100 : ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, i + dir))];
+  if (next === cur) return;
+  zoomWanted = next;
+  saveSettings({ zoom: next })
+    .then(() => window.dispatchEvent(new Event('settingschange')))
+    .catch((e) => showError(errText(e)))
+    .finally(() => {
+      if (zoomWanted === next) zoomWanted = null;
+    });
+}
+window.addEventListener('keydown', (e) => {
+  if (!e.ctrlKey || e.altKey) return;
+  const dir = e.key === '=' || e.key === '+' ? 1 : e.key === '-' ? -1 : e.key === '0' ? 0 : null;
+  if (dir === null) return;
+  e.preventDefault();
+  stepZoom(dir);
+});
+window.addEventListener(
+  'wheel',
+  (e) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    stepZoom(e.deltaY < 0 ? 1 : -1);
+  },
+  { passive: false },
+);
 const views = {};
 
 function accountById(id) {

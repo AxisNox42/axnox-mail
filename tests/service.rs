@@ -346,3 +346,19 @@ fn old_settings_file_without_theme_still_loads() {
     let s: axnox_mail::model::Settings = serde_json::from_str(r#"{"theme":"neon"}"#).unwrap();
     assert_eq!(s.theme, "dark");
 }
+
+#[test]
+fn font_and_zoom_are_sanitised() {
+    let e = env();
+    let s0 = e.svc.settings();
+    assert_eq!((s0.font.as_str(), s0.zoom), ("", 100));
+    let mut s = s0.clone();
+    s.font = "  Malgun Gothic\";}body{color:red  ".into();
+    s.zoom = 125;
+    e.svc.save_settings(s.clone()).unwrap();
+    assert_eq!(e.svc.settings().font, "Malgun Gothicbodycolor:red");
+    assert_eq!(e.svc.settings().zoom, 125);
+    s.zoom = 333;
+    e.svc.save_settings(s).unwrap();
+    assert_eq!(e.svc.settings().zoom, 100);
+}

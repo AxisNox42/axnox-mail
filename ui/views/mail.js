@@ -102,7 +102,7 @@ views.mail = (() => {
     const img = allowImages ? 'data: cid: https: http:' : 'data: cid:';
     const csp = `default-src 'none'; img-src ${img}; style-src 'unsafe-inline'${allowImages ? ' https: http:' : ''}; font-src data:${allowImages ? ' https:' : ''}`;
     return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><base target="_blank">
-      <style>html{margin:0;padding:0;background:#fff;overflow-y:hidden}body{margin:0;padding:16px;font:14px/1.6 "Pretendard","Segoe UI","Malgun Gothic",sans-serif;color:#1a1a1f;word-break:break-word;overflow-wrap:anywhere}img{max-width:100%;height:auto}table{max-width:100%}</style>
+      <style>html{margin:0;padding:0;background:#fff;overflow-y:hidden}body{margin:0;padding:16px;font:14px/1.6 ${fontStack()};color:#1a1a1f;word-break:break-word;overflow-wrap:anywhere}img{max-width:100%;height:auto}table{max-width:100%}</style>
       ${original ? '' : `<style id="ax-dark">${DARK_CSS}</style>`}
       </head><body>${body.html}</body></html>`;
   }

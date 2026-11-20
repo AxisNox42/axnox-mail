@@ -19,12 +19,14 @@
   --menu-bg:#16161c;
   --on-color:#0c0c10;
   --scheme:dark;
+  --font-default:"Pretendard","Segoe UI","Malgun Gothic",system-ui,sans-serif;
+  --font-ui:var(--font-default);
   --r:12px;
   --ease:cubic-bezier(.2,.8,.2,1);
 }
 *{box-sizing:border-box;margin:0;padding:0}
 [hidden]{display:none!important}
-html,body{background:var(--bg);color:var(--text);font:13px/1.5 "Pretendard","Segoe UI","Malgun Gothic",system-ui,sans-serif;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}
+html,body{background:var(--bg);color:var(--text);font:13px/1.5 var(--font-ui);-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 input{font:inherit;color:inherit}
 .label{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3)}

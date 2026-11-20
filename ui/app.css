@@ -184,6 +184,23 @@ label.toggle-row{display:flex;flex-direction:row;align-items:center;gap:10px;cur
 .toggle-row input:checked+.tg::after{transform:translateX(14px);background:var(--text)}
 .toggle-row.dim{opacity:.45;cursor:default}
 
+/* ---- font picker / zoom ---- */
+.font-cur{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.font-pick{display:flex;flex-direction:column;gap:8px}
+.font-list{max-height:280px;overflow-y:auto;border:1px solid var(--line);border-radius:10px;padding:4px;display:flex;flex-direction:column}
+.font-list::-webkit-scrollbar{width:8px}
+.font-list::-webkit-scrollbar-thumb{background:var(--glass-hi);border-radius:8px}
+.font-list .empty,.font-list .loading{padding:16px}
+.font-opt{display:flex;align-items:baseline;gap:10px;padding:7px 10px;border-radius:7px;text-align:left;color:var(--text);font-size:15px;transition:background .15s}
+.font-opt:hover{background:var(--glass-hi)}
+.font-opt.on{background:var(--accent-tint);box-shadow:inset 0 0 0 1px var(--accent)}
+.font-opt span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.font-opt em{font-style:normal;font-size:11px;color:var(--text-3);font-family:var(--font-ui);flex:none}
+.font-opt svg{width:14px;height:14px;color:var(--accent-solid);flex:none;align-self:center}
+.zoom{display:flex;align-items:center;gap:6px}
+.zoom .btn{min-width:30px;justify-content:center;font-size:14px;padding:2px 8px}
+.zoom .num{min-width:44px;text-align:center}
+
 /* ---- medium: icon-only sidebar, list and reader take turns ---- */
 @media (max-width:899px){
   .nav{width:56px;padding:16px 8px}

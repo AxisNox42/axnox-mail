@@ -1,4 +1,5 @@
 mod commands;
+mod fonts;
 mod scheduler;
 mod toast;
 mod ui;
@@ -64,6 +65,7 @@ pub fn run() {
             commands::open_webmail,
             commands::open_link,
             commands::take_warnings,
+            commands::list_fonts,
         ])
         .build(tauri::generate_context!())
         .expect("error while building AxNox Mail");

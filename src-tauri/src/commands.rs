@@ -151,10 +151,17 @@ pub fn save_settings(app: AppHandle, st: State<AppState>, settings: Settings) ->
     }
     let interval_changed = st.svc.settings().interval_min != settings.interval_min;
     st.svc.save_settings(settings)?;
+    crate::ui::apply_zoom(&app, st.svc.settings().zoom);
     if interval_changed {
         st.wake.ring();
     }
     Ok(st.svc.settings())
+}
+
+/// Installed font families, for the font picker in settings.
+#[tauri::command]
+pub async fn list_fonts() -> Result<Vec<crate::fonts::FontFamily>> {
+    tauri::async_runtime::spawn_blocking(crate::fonts::list).await.map_err(|e| format!("작업 실패: {e}"))?
 }
 
 fn webmail_url(a: &Account) -> String {

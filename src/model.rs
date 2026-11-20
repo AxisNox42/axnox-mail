@@ -53,6 +53,19 @@ pub struct Settings {
     /// App colours: "dark" (default), "light", or "system" (follow Windows). Anything else reads as dark.
     #[serde(deserialize_with = "theme_or_dark")]
     pub theme: String,
+    /// Font family for the app ("" = built-in default). Plain family name, never CSS.
+    pub font: String,
+    /// Whole-window zoom in percent, one of `ZOOMS`.
+    pub zoom: u32,
+}
+
+pub const ZOOMS: [u32; 7] = [80, 90, 100, 110, 125, 150, 175];
+
+/// Keeps a font family name safe to put inside a CSS string: drops quotes, backslashes, `;{}<>`
+/// and control characters, trims, caps the length. Unusable input becomes "" (default font).
+pub fn clean_font(name: &str) -> String {
+    let s: String = name.chars().filter(|c| !c.is_control() && !"\"'`;{}<>\\".contains(*c)).take(80).collect();
+    s.trim().to_string()
 }
 
 pub const THEMES: [&str; 3] = ["dark", "light", "system"];
@@ -64,7 +77,7 @@ fn theme_or_dark<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { interval_min: 3, notify: true, notify_contacts_only: false, autostart: false, show_images: false, theme: "dark".into() }
+        Settings { interval_min: 3, notify: true, notify_contacts_only: false, autostart: false, show_images: false, theme: "dark".into(), font: String::new(), zoom: 100 }
     }
 }
 

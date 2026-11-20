@@ -15,7 +15,7 @@ views.settings = (() => {
       ],
     },
   };
-  const s = { settings: null, adding: false, provider: 'gmail', editing: null, busy: false, armed: null, msg: null };
+  const s = { fonts: null, fontOpen: false, fontQuery: '', settings: null, adding: false, provider: 'gmail', editing: null, busy: false, armed: null, msg: null };
 
   async function load() {
     try {
@@ -120,6 +120,20 @@ views.settings = (() => {
           <div class="set-row"><span>테마</span>
             <div class="seg" id="theme">${[['dark', '다크'], ['light', '라이트'], ['system', '시스템']].map(([v, t]) => `<button type="button" class="${(st.theme || 'dark') === v ? 'on' : ''}" data-act="theme" data-t="${v}">${t}</button>`).join('')}</div></div>
           <p class="note">시스템: Windows 설정(앱 모드)을 따라 자동으로 바뀝니다. 라이트에서는 메일을 보낸 사람이 만든 원래 색으로 보여 줍니다.</p>
+          <div class="set-row"><span>글꼴</span>
+            <div class="actions">
+              ${st.font ? '<button type="button" class="btn sm ghost" data-act="font-reset">기본으로</button>' : ''}
+              <button type="button" class="btn sm ${s.fontOpen ? 'primary' : ''}" data-act="font-open"><span class="font-cur" style="font-family:${esc(fontStack())}">${esc(fontLabel(st.font))}</span>${ic('search')}</button>
+            </div></div>
+          ${s.fontOpen ? fontPicker() : ''}
+          <div class="set-row"><span>화면 크기</span>
+            <div class="zoom">
+              <button type="button" class="btn sm" data-act="zoom" data-d="-1" title="작게 (Ctrl -)" ${(st.zoom || 100) <= ZOOMS[0] ? 'disabled' : ''}>−</button>
+              <span class="num">${st.zoom || 100}%</span>
+              <button type="button" class="btn sm" data-act="zoom" data-d="1" title="크게 (Ctrl +)" ${(st.zoom || 100) >= ZOOMS[ZOOMS.length - 1] ? 'disabled' : ''}>+</button>
+              ${(st.zoom || 100) !== 100 ? '<button type="button" class="btn sm ghost" data-act="zoom" data-d="0" title="Ctrl 0">100%로</button>' : ''}
+            </div></div>
+          <p class="note">메일 본문까지 함께 커집니다. Ctrl + 마우스 휠, Ctrl + / − / 0 으로도 바꿀 수 있습니다.</p>
         </div>
       </div>
       <div class="set-sec">
@@ -133,6 +147,74 @@ views.settings = (() => {
       const em = root.querySelector('[data-form=add] input[name=email]');
       if (em && !em.value) em.focus();
     }
+  }
+
+  function fontLabel(name) {
+    if (!name) return '기본 (Pretendard · 맑은 고딕)';
+    const f = (s.fonts || []).find((x) => x.name === name);
+    return f ? f.label : name;
+  }
+
+  function fontMatches() {
+    const q = s.fontQuery.trim().toLowerCase();
+    return (s.fonts || []).filter((f) => !q || f.label.toLowerCase().includes(q) || f.name.toLowerCase().includes(q));
+  }
+
+  function fontRows() {
+    if (!s.fonts) return '<div class="loading">글꼴 목록을 읽는 중…</div>';
+    const list = fontMatches();
+    if (!list.length) return '<div class="empty">맞는 글꼴이 없습니다.</div>';
+    const cur = (s.settings || {}).font || '';
+    const rows = list.slice(0, 300).map(
+      (f) => `<button type="button" class="font-opt ${f.name === cur ? 'on' : ''}" data-act="font-pick" data-name="${esc(f.name)}">
+        <span style="font-family:'${esc(f.name.replace(/'/g, ''))}'">${esc(f.label)}</span>${f.label !== f.name ? `<em>${esc(f.name)}</em>` : ''}${f.name === cur ? ic('check') : ''}</button>`,
+    );
+    return rows.join('') + (list.length > 300 ? `<p class="note">${list.length - 300}개 더 있음 — 검색어를 더 입력하세요.</p>` : '');
+  }
+
+  function fontPicker() {
+    return `<div class="font-pick">
+      <input class="search" id="font-q" placeholder="글꼴 검색 (예: 나눔, Noto, 고딕)" value="${esc(s.fontQuery)}" autocomplete="off" spellcheck="false">
+      <div class="font-list" id="font-list">${fontRows()}</div>
+      <p class="note">${s.fonts ? `설치된 글꼴 ${s.fonts.length}개 · ` : ''}글꼴 이름이 그 글꼴 모양으로 보입니다.</p>
+    </div>`;
+  }
+
+  function focusFontSearch() {
+    const q = $('#font-q', root);
+    if (q) {
+      q.focus();
+      q.setSelectionRange(q.value.length, q.value.length);
+    }
+  }
+
+  async function openFonts() {
+    s.fontOpen = !s.fontOpen;
+    render();
+    if (!s.fontOpen) return;
+    focusFontSearch();
+    if (s.fonts) return;
+    try {
+      s.fonts = await api.invoke('list_fonts');
+    } catch (err) {
+      s.fonts = [];
+      showError(errText(err));
+    }
+    render();
+    focusFontSearch();
+  }
+
+  async function setFont(name) {
+    try {
+      s.settings = await saveSettings({ font: name });
+      clearError();
+    } catch (err) {
+      showError(errText(err));
+    }
+    const top = ($('#font-list', root) || {}).scrollTop || 0;
+    render();
+    const l = $('#font-list', root);
+    if (l) l.scrollTop = top;
   }
 
   async function saveForm() {
@@ -171,6 +253,11 @@ views.settings = (() => {
   // (Rust strips them again before use).
   root.addEventListener('input', (e) => {
     const t = e.target;
+    if (t.id === 'font-q') {
+      s.fontQuery = t.value;
+      $('#font-list', root).innerHTML = fontRows();
+      return;
+    }
     if (t.name !== 'password' || !/\s/.test(t.value)) return;
     const pos = t.selectionStart - (t.value.slice(0, t.selectionStart).match(/\s/g) || []).length;
     t.value = t.value.replace(/\s+/g, '');
@@ -228,6 +315,18 @@ views.settings = (() => {
     if (!act) return;
     const id = (act.closest('[data-id]') || {}).dataset?.id;
     switch (act.dataset.act) {
+      case 'font-open':
+        openFonts();
+        break;
+      case 'font-pick':
+        setFont(act.dataset.name);
+        break;
+      case 'font-reset':
+        setFont('');
+        break;
+      case 'zoom':
+        stepZoom(Number(act.dataset.d));
+        break;
       case 'theme':
         try {
           s.settings = await saveSettings({ theme: act.dataset.t });
@@ -304,6 +403,11 @@ views.settings = (() => {
         render();
         break;
     }
+  });
+
+  window.addEventListener('settingschange', () => {
+    s.settings = state.settings;
+    if (state.view === 'settings') render();
   });
 
   return { render: load };

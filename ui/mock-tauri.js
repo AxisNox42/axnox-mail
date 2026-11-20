@@ -176,8 +176,16 @@
       emit('mail-updated');
     },
     get_settings: () => ({ ...settings }),
+    async list_fonts() {
+      await delay(200);
+      return [
+        ['Arial', 'Arial'], ['Consolas', 'Consolas'], ['Georgia', 'Georgia'], ['굴림', 'Gulim'], ['궁서', 'Gungsuh'],
+        ['나눔고딕', 'NanumGothic'], ['맑은 고딕', 'Malgun Gothic'], ['바탕', 'Batang'], ['Segoe UI', 'Segoe UI'], ['Times New Roman', 'Times New Roman'],
+      ].map(([label, name]) => ({ label, name }));
+    },
     save_settings({ settings: s }) {
       settings = { ...s };
+      document.documentElement.style.zoom = (settings.zoom || 100) / 100; // the app zooms the webview in Rust
       return { ...settings };
     },
     open_webmail() {},

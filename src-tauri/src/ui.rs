@@ -5,6 +5,7 @@ use tauri::window::Color;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 const BG: Color = Color(12, 12, 16, 255);
+const BG_LIGHT: Color = Color(244, 244, 241, 255);
 
 pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "열기", true, None::<&str>)?;
@@ -52,14 +53,19 @@ pub fn show_main_then(app: &AppHandle, then: Option<Box<dyn FnOnce(&AppHandle) +
             let _ = w.show();
             let _ = w.set_focus();
         } else {
-            let _ = WebviewWindowBuilder::new(&app, "main", WebviewUrl::App("index.html".into()))
+            let s = app.state::<crate::AppState>().svc.settings();
+            let bg = if s.theme == "light" { BG_LIGHT } else { BG };
+            let w = WebviewWindowBuilder::new(&app, "main", WebviewUrl::App("index.html".into()))
                 .title("AxNox Mail")
                 .inner_size(1100.0, 720.0)
                 .min_inner_size(420.0, 520.0)
                 .decorations(false)
-                .background_color(BG)
+                .background_color(bg)
                 .center()
                 .build();
+            if let Ok(w) = w {
+                let _ = w.set_zoom(s.zoom as f64 / 100.0);
+            }
             // Give a fresh webview time to load and register its listeners.
             if then.is_some() {
                 std::thread::sleep(std::time::Duration::from_millis(1200));
@@ -69,6 +75,13 @@ pub fn show_main_then(app: &AppHandle, then: Option<Box<dyn FnOnce(&AppHandle) +
             f(&app);
         }
     });
+}
+
+/// Whole-window zoom (설정 → 화면 크기); scales the app and the mail it shows.
+pub fn apply_zoom(app: &AppHandle, percent: u32) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.set_zoom(percent as f64 / 100.0);
+    }
 }
 
 pub fn show_main(app: &AppHandle) {
