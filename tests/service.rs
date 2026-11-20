@@ -325,3 +325,24 @@ fn show_images_setting_defaults_off_and_persists() {
     e.svc.save_settings(s).unwrap();
     assert!(e.svc.settings().show_images);
 }
+
+#[test]
+fn theme_defaults_dark_and_rejects_unknown() {
+    let e = env();
+    assert_eq!(e.svc.settings().theme, "dark");
+    let mut s = e.svc.settings();
+    s.theme = "light".into();
+    e.svc.save_settings(s.clone()).unwrap();
+    assert_eq!(e.svc.settings().theme, "light");
+    s.theme = "purple".into();
+    e.svc.save_settings(s).unwrap();
+    assert_eq!(e.svc.settings().theme, "dark");
+}
+
+#[test]
+fn old_settings_file_without_theme_still_loads() {
+    let s: axnox_mail::model::Settings = serde_json::from_str(r#"{"interval_min":5,"notify":false}"#).unwrap();
+    assert_eq!((s.interval_min, s.theme.as_str()), (5, "dark"));
+    let s: axnox_mail::model::Settings = serde_json::from_str(r#"{"theme":"neon"}"#).unwrap();
+    assert_eq!(s.theme, "dark");
+}

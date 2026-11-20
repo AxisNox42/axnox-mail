@@ -89,6 +89,9 @@ impl Service {
         if !INTERVALS.contains(&s.interval_min) {
             s.interval_min = Settings::default().interval_min;
         }
+        if !THEMES.contains(&s.theme.as_str()) {
+            s.theme = Settings::default().theme;
+        }
         config::save_settings(&self.dir, &s).map_err(|e| format!("설정을 저장하지 못했습니다: {e}"))?;
         *lock(&self.settings) = s;
         Ok(())

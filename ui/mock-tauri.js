@@ -16,7 +16,7 @@
   let accounts = [];
   let messages = []; // { account_id, uid, from_name, from_addr, subject, date, seen, snippet, has_attach, body }
   let contacts = [];
-  let settings = { interval_min: 3, notify: true, notify_contacts_only: false, autostart: false, show_images: false };
+  let settings = { interval_min: 3, notify: true, notify_contacts_only: false, autostart: false, show_images: false, theme: q.get('theme') || 'dark' };
   let cid = 1;
 
   if (SEED) {

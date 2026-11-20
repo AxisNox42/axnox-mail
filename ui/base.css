@@ -10,6 +10,15 @@
   --text-3:rgba(255,255,255,.32);
   --danger:#ff8a8a;
   --ok:#8fd9b0;
+  --accent-tint:rgba(160,180,255,.10);
+  --accent-tint-2:rgba(160,180,255,.08);
+  --pulse:160,180,255;
+  --danger-line:var(--danger-line);
+  --danger-tint:rgba(255,138,138,.08);
+  --ok-line:rgba(143,217,176,.35);
+  --menu-bg:#16161c;
+  --on-color:#0c0c10;
+  --scheme:dark;
   --r:12px;
   --ease:cubic-bezier(.2,.8,.2,1);
 }
@@ -35,7 +44,7 @@ input{font:inherit;color:inherit}
 .btn.primary:hover{background:var(--accent)}
 .btn.ghost{border-color:transparent;background:none}
 .btn.ghost:hover{border-color:var(--line)}
-.btn.danger:hover{border-color:rgba(255,138,138,.4);color:var(--danger)}
+.btn.danger:hover{border-color:var(--danger-line);color:var(--danger)}
 .btn.sm{padding:4px 10px;font-size:12px}
 .btn svg{width:14px;height:14px}
 

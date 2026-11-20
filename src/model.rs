@@ -50,11 +50,21 @@ pub struct Settings {
     pub autostart: bool,
     /// Load remote images in every mail without asking (off = blocked until "이미지 표시").
     pub show_images: bool,
+    /// App colours: "dark" (default), "light", or "system" (follow Windows). Anything else reads as dark.
+    #[serde(deserialize_with = "theme_or_dark")]
+    pub theme: String,
+}
+
+pub const THEMES: [&str; 3] = ["dark", "light", "system"];
+
+fn theme_or_dark<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<String, D::Error> {
+    let s = Option::<String>::deserialize(d)?.unwrap_or_default();
+    Ok(if THEMES.contains(&s.as_str()) { s } else { "dark".into() })
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { interval_min: 3, notify: true, notify_contacts_only: false, autostart: false, show_images: false }
+        Settings { interval_min: 3, notify: true, notify_contacts_only: false, autostart: false, show_images: false, theme: "dark".into() }
     }
 }
 

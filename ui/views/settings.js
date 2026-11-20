@@ -115,6 +115,14 @@ views.settings = (() => {
         </div>
       </div>
       <div class="set-sec">
+        <span class="label">화면</span>
+        <div class="card set-card">
+          <div class="set-row"><span>테마</span>
+            <div class="seg" id="theme">${[['dark', '다크'], ['light', '라이트'], ['system', '시스템']].map(([v, t]) => `<button type="button" class="${(st.theme || 'dark') === v ? 'on' : ''}" data-act="theme" data-t="${v}">${t}</button>`).join('')}</div></div>
+          <p class="note">시스템: Windows 설정(앱 모드)을 따라 자동으로 바뀝니다. 라이트에서는 메일을 보낸 사람이 만든 원래 색으로 보여 줍니다.</p>
+        </div>
+      </div>
+      <div class="set-sec">
         <span class="label">메일 보기</span>
         <div class="card set-card">
           <label class="toggle-row"><input type="checkbox" id="show-images" ${st.show_images ? 'checked' : ''}><span class="tg"></span>외부 이미지 항상 표시</label>
@@ -220,6 +228,15 @@ views.settings = (() => {
     if (!act) return;
     const id = (act.closest('[data-id]') || {}).dataset?.id;
     switch (act.dataset.act) {
+      case 'theme':
+        try {
+          s.settings = await saveSettings({ theme: act.dataset.t });
+          clearError();
+        } catch (err) {
+          showError(errText(err));
+        }
+        render();
+        break;
       case 'add':
         s.adding = true;
         s.msg = null;

@@ -201,12 +201,14 @@ views.mail = (() => {
     const b = m.body;
     const k = key(accountId, uid);
     const allow = m.allowImages.has(k) || !!state.settings.show_images;
-    const original = m.original.has(k);
+    // Light theme shows every mail in its own colours; dark theme darkens unless toggled per mail.
+    const light = currentTheme() === 'light';
+    const original = light || m.original.has(k);
     el.innerHTML = `
       <div class="r-bar">
         <button class="btn ghost sm back" data-act="back" title="목록">${ic('back')}목록</button>
         <div class="actions">
-          ${b && b.html ? `<button class="btn sm ${original ? 'primary' : ''}" data-act="colors" title="${original ? '어둡게 보기' : '보낸 사람이 만든 원래 색으로 보기'}">${ic(original ? 'moon' : 'sun')}${original ? '어둡게' : '원본 색'}</button>` : ''}
+          ${b && b.html && !light ? `<button class="btn sm ${original ? 'primary' : ''}" data-act="colors" title="${original ? '어둡게 보기' : '보낸 사람이 만든 원래 색으로 보기'}">${ic(original ? 'moon' : 'sun')}${original ? '어둡게' : '원본 색'}</button>` : ''}
           <button class="btn sm" data-act="toggle-seen" title="${r.seen ? '안 읽음으로 표시' : '읽음으로 표시'}">${ic(r.seen ? 'mail' : 'mailOpen')}${r.seen ? '안 읽음' : '읽음'}</button>
           <button class="btn sm" data-act="webmail" title="${a ? esc(a.name) : ''} 웹메일에서 열기 (답장은 여기서)">${ic('external')}웹에서 열기</button>
           <button class="btn sm danger" data-act="delete">${ic('trash')}삭제</button>
@@ -415,6 +417,10 @@ views.mail = (() => {
     } else if (e.key === 'Delete' && m.open) {
       remove([key(m.open.accountId, m.open.uid)]);
     }
+  });
+
+  window.addEventListener('themechange', () => {
+    if (m.open) renderReader();
   });
 
   return {

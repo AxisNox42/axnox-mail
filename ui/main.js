@@ -30,7 +30,7 @@ const state = {
   accounts: [],
   checking: false,
   lastCheck: null,
-  settings: { show_images: false },
+  settings: { show_images: false, theme: 'dark' },
 };
 
 async function loadSettings() {
@@ -39,13 +39,33 @@ async function loadSettings() {
   } catch (e) {
     showError(errText(e));
   }
+  applyTheme();
 }
 
 /** Save one or more settings fields; keeps `state.settings` current for every view. */
 async function saveSettings(patch) {
   state.settings = await api.invoke('save_settings', { settings: { ...state.settings, ...patch } });
+  applyTheme();
   return state.settings;
 }
+
+// ---- theme: "dark" | "light" | "system" (follows Windows) ----
+const systemLight = window.matchMedia('(prefers-color-scheme: light)');
+/** The theme actually shown right now: 'dark' or 'light'. */
+function currentTheme() {
+  const t = state.settings.theme || 'dark';
+  return t === 'system' ? (systemLight.matches ? 'light' : 'dark') : t;
+}
+function applyTheme() {
+  const t = currentTheme();
+  if (document.documentElement.dataset.theme === t) return;
+  document.documentElement.dataset.theme = t;
+  try {
+    localStorage.setItem('ax-theme', t);
+  } catch (_) {}
+  window.dispatchEvent(new Event('themechange'));
+}
+systemLight.addEventListener('change', applyTheme);
 const views = {};
 
 function accountById(id) {
