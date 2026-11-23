@@ -1,4 +1,5 @@
 mod commands;
+mod datadir;
 mod fonts;
 mod scheduler;
 mod toast;
@@ -26,7 +27,7 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::Builder::new().args([HIDDEN_ARG]).build())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            let dir = app.path().app_data_dir()?;
+            let dir = datadir::resolve(app.handle(), "AxNox Mail")?;
             std::fs::create_dir_all(&dir)?;
             let mut warnings = Vec::new();
             let store = match Store::open(&dir.join("mail.db")) {
