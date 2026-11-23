@@ -5,12 +5,33 @@ use serde::de::DeserializeOwned;
 use std::io;
 use std::path::Path;
 
-fn load<T: DeserializeOwned + Default>(path: &Path) -> T {
-    std::fs::read_to_string(path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+fn read_parse<T: DeserializeOwned>(path: &Path) -> Option<T> {
+    serde_json::from_slice(&std::fs::read(path).ok()?).ok()
 }
 
-/// Write to a temp file, then rename over the target so a crash never leaves half a file.
+fn bak(path: &Path) -> std::path::PathBuf {
+    path.with_extension("json.bak")
+}
+
+/// The file, else its `.bak`, else the default. An unreadable file is kept aside as
+/// `name.corrupt-<time>.json` (never deleted) so a later save can't silently replace the only copy.
+fn load<T: DeserializeOwned + Default>(path: &Path) -> T {
+    if let Some(v) = read_parse(path) {
+        return v;
+    }
+    if path.exists() {
+        let ts = chrono::Utc::now().timestamp();
+        let _ = std::fs::copy(path, path.with_extension(format!("corrupt-{ts}.json")));
+    }
+    read_parse(&bak(path)).unwrap_or_default()
+}
+
+/// Keeps the previous good file as `.bak`, writes a temp file, then renames it over the target so
+/// a crash never leaves half a file.
 pub fn write_atomic<T: Serialize + ?Sized>(path: &Path, v: &T) -> io::Result<()> {
+    if read_parse::<serde_json::Value>(path).is_some() {
+        let _ = std::fs::copy(path, bak(path));
+    }
     let tmp = path.with_extension("json.tmp");
     std::fs::write(&tmp, serde_json::to_vec_pretty(v)?)?;
     std::fs::rename(&tmp, path)

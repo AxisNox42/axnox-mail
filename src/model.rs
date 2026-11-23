@@ -57,6 +57,10 @@ pub struct Settings {
     pub font: String,
     /// Whole-window zoom in percent, one of `ZOOMS`.
     pub zoom: u32,
+    /// Fields this version doesn't know (written by a newer or older build). Kept and written back
+    /// unchanged, so running an older build never wipes settings it can't show.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 pub const ZOOMS: [u32; 7] = [80, 90, 100, 110, 125, 150, 175];
@@ -77,7 +81,7 @@ fn theme_or_dark<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { interval_min: 3, notify: true, notify_contacts_only: false, autostart: false, show_images: false, theme: "dark".into(), font: String::new(), zoom: 100 }
+        Settings { interval_min: 3, notify: true, notify_contacts_only: false, autostart: false, show_images: false, theme: "dark".into(), font: String::new(), zoom: 100, extra: Default::default() }
     }
 }
 

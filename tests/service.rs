@@ -362,3 +362,33 @@ fn font_and_zoom_are_sanitised() {
     e.svc.save_settings(s).unwrap();
     assert_eq!(e.svc.settings().zoom, 100);
 }
+
+#[test]
+fn unknown_settings_fields_survive_a_save() {
+    // A newer build wrote "future_option"; this build must write it back untouched.
+    let mut s: axnox_mail::model::Settings =
+        serde_json::from_str(r#"{"theme":"light","font":"Noto Sans KR","future_option":{"a":1}}"#).unwrap();
+    s.notify = false;
+    let out: serde_json::Value = serde_json::to_value(&s).unwrap();
+    assert_eq!(out["future_option"]["a"], 1);
+    assert_eq!(out["font"], "Noto Sans KR");
+    assert_eq!(out["theme"], "light");
+}
+
+#[test]
+fn broken_settings_file_falls_back_to_backup_and_is_kept() {
+    let dir = std::env::temp_dir().join(format!("axnox-mail-cfg-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut s = axnox_mail::model::Settings::default();
+    s.font = "Noto Sans KR".into();
+    axnox_mail::config::save_settings(&dir, &s).unwrap();
+    s.zoom = 125;
+    axnox_mail::config::save_settings(&dir, &s).unwrap(); // previous file becomes .bak
+    std::fs::write(dir.join("settings.json"), b"{ broken").unwrap();
+
+    let loaded = axnox_mail::config::load_settings(&dir);
+    assert_eq!(loaded.font, "Noto Sans KR", "read from settings.json.bak");
+    let kept = std::fs::read_dir(&dir).unwrap().flatten().any(|f| f.file_name().to_string_lossy().contains("corrupt"));
+    assert!(kept, "broken file is kept, not deleted");
+    let _ = std::fs::remove_dir_all(&dir);
+}
