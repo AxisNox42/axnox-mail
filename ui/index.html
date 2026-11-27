@@ -12,13 +12,14 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
+<script>if (/Mac/.test(navigator.userAgent) || new URLSearchParams(location.search).get('mac') === '1') document.documentElement.classList.add('mac');</script>
 <div class="win">
   <div class="titlebar" data-tauri-drag-region>
     <div class="brand"><i></i><b>AxNox</b> Mail</div>
     <div class="wc">
       <button id="btn-min" title="최소화"><i data-ic="min"></i></button>
       <button id="btn-max" title="최대화"><i data-ic="max"></i></button>
-      <button id="btn-close" title="닫기 (트레이에서 계속 확인)"><i data-ic="x"></i></button>
+      <button id="btn-close" title="닫기 (알림 영역에서 계속 확인)"><i data-ic="x"></i></button>
     </div>
   </div>
   <div class="body">

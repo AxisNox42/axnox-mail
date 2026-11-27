@@ -1,4 +1,4 @@
-//! Installed font families via DirectWrite, for the font picker. `name` is what CSS uses (English
+//! Installed font families (DirectWrite on Windows, Core Text on macOS), for the font picker. `name` is what CSS uses (English
 //! family name); `label` is the Korean name when the font has one (맑은 고딕), so search finds either.
 use serde::Serialize;
 
@@ -47,7 +47,22 @@ pub fn list() -> Result<Vec<FontFamily>, String> {
     Ok(out)
 }
 
-#[cfg(not(windows))]
+/// macOS: Core Text family names. Names starting with "." are hidden system fonts.
+#[cfg(target_os = "macos")]
+pub fn list() -> Result<Vec<FontFamily>, String> {
+    let names = core_text::font_manager::copy_available_font_family_names();
+    let mut out: Vec<FontFamily> = names
+        .iter()
+        .map(|n| n.to_string())
+        .filter(|n| !n.is_empty() && !n.starts_with('.'))
+        .map(|name| FontFamily { label: name.clone(), name })
+        .collect();
+    out.sort();
+    out.dedup_by(|a, b| a.name == b.name);
+    Ok(out)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn list() -> Result<Vec<FontFamily>, String> {
     Ok(Vec::new())
 }

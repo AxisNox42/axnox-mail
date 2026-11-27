@@ -93,10 +93,16 @@ views.settings = (() => {
     </form>`;
   }
 
+  // Wording that differs between Windows and macOS.
+  const MAC = document.documentElement.classList.contains('mac');
+  const OS = MAC
+    ? { vault: '키체인', notify: '알림', start: '로그인할 때 메뉴 막대에서 실행', resident: '창을 닫아도 메뉴 막대에서 계속 확인합니다. 완전히 끄려면 메뉴 막대 아이콘 → 종료.', system: '시스템: macOS 설정(화면 모드)을' }
+    : { vault: 'Windows 자격 증명 관리자', notify: 'Windows 알림', start: 'Windows 시작 시 트레이에서 실행', resident: '창을 닫아도 트레이에서 계속 확인합니다. 완전히 끄려면 트레이 아이콘 → 종료.', system: '시스템: Windows 설정(앱 모드)을' };
+
   function render() {
     const st = s.settings || { interval_min: 3, notify: true, notify_contacts_only: false, autostart: false };
     root.innerHTML = `
-      <div class="page-head"><div><h2>설정</h2><p>비밀번호는 Windows 자격 증명 관리자에만 저장됩니다.</p></div></div>
+      <div class="page-head"><div><h2>설정</h2><p>비밀번호는 ${OS.vault}에만 저장됩니다.</p></div></div>
       <div class="set-sec">
         <div class="sec-head"><span class="label">계정</span>${s.adding ? '' : `<button class="btn sm primary" data-act="add">${ic('plus')}계정 추가</button>`}</div>
         ${s.adding ? addForm() : ''}
@@ -108,10 +114,10 @@ views.settings = (() => {
         <div class="card set-card">
           <div class="set-row"><span>새 메일 확인 간격</span>
             <select id="interval">${[1, 3, 5, 10, 30].map((n) => `<option value="${n}" ${n === st.interval_min ? 'selected' : ''}>${n}분</option>`).join('')}</select></div>
-          <label class="toggle-row"><input type="checkbox" id="notify" ${st.notify ? 'checked' : ''}><span class="tg"></span>새 메일이 오면 Windows 알림</label>
+          <label class="toggle-row"><input type="checkbox" id="notify" ${st.notify ? 'checked' : ''}><span class="tg"></span>새 메일이 오면 ${OS.notify}</label>
           <label class="toggle-row ${st.notify ? '' : 'dim'}"><input type="checkbox" id="contacts-only" ${st.notify_contacts_only ? 'checked' : ''} ${st.notify ? '' : 'disabled'}><span class="tg"></span>저장한 연락처의 메일만 알림</label>
-          <label class="toggle-row"><input type="checkbox" id="autostart" ${st.autostart ? 'checked' : ''}><span class="tg"></span>Windows 시작 시 트레이에서 실행</label>
-          <p class="note">창을 닫아도 트레이에서 계속 확인합니다. 완전히 끄려면 트레이 아이콘 → 종료.</p>
+          <label class="toggle-row"><input type="checkbox" id="autostart" ${st.autostart ? 'checked' : ''}><span class="tg"></span>${OS.start}</label>
+          <p class="note">${OS.resident}</p>
         </div>
       </div>
       <div class="set-sec">
@@ -119,7 +125,7 @@ views.settings = (() => {
         <div class="card set-card">
           <div class="set-row"><span>테마</span>
             <div class="seg" id="theme">${[['dark', '다크'], ['light', '라이트'], ['system', '시스템']].map(([v, t]) => `<button type="button" class="${(st.theme || 'dark') === v ? 'on' : ''}" data-act="theme" data-t="${v}">${t}</button>`).join('')}</div></div>
-          <p class="note">시스템: Windows 설정(앱 모드)을 따라 자동으로 바뀝니다. 라이트에서는 메일을 보낸 사람이 만든 원래 색으로 보여 줍니다.</p>
+          <p class="note">${OS.system} 따라 자동으로 바뀝니다. 라이트에서는 메일을 보낸 사람이 만든 원래 색으로 보여 줍니다.</p>
           <div class="set-row"><span>글꼴</span>
             <div class="actions">
               ${st.font ? '<button type="button" class="btn sm ghost" data-act="font-reset">기본으로</button>' : ''}

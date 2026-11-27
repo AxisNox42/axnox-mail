@@ -247,3 +247,8 @@ label.toggle-row{display:flex;flex-direction:row;align-items:center;gap:10px;cur
 }
 :root[data-theme=light] .card,:root[data-theme=light] .c-row{background:rgba(255,255,255,.7)}
 :root[data-theme=light] .mailframe{box-shadow:0 0 0 1px var(--line)}
+
+/* macOS: native traffic lights sit over the left of the title bar (titleBarStyle Overlay) */
+.mac .wc{display:none}
+.mac .titlebar{padding-left:80px;justify-content:flex-start}
+.mac .win{border:none}

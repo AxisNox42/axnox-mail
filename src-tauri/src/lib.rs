@@ -71,12 +71,16 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building AxNox Mail");
 
-    app.run(|_app, event| {
+    app.run(|_app, event| match event {
         // Closing every window keeps the app in the tray; the tray's 종료 calls exit(0).
-        if let RunEvent::ExitRequested { api, code, .. } = event {
+        RunEvent::ExitRequested { api, code, .. } => {
             if code.is_none() {
                 api.prevent_exit();
             }
         }
+        // macOS: clicking the Dock icon brings the window back.
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => ui::show_main(_app),
+        _ => {}
     });
 }

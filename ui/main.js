@@ -56,7 +56,7 @@ function saveSettings(patch) {
   return run;
 }
 
-// ---- theme: "dark" | "light" | "system" (follows Windows) ----
+// ---- theme: "dark" | "light" | "system" (follows the OS) ----
 const systemLight = window.matchMedia('(prefers-color-scheme: light)');
 /** The theme actually shown right now: 'dark' or 'light'. */
 function currentTheme() {
@@ -64,7 +64,7 @@ function currentTheme() {
   return t === 'system' ? (systemLight.matches ? 'light' : 'dark') : t;
 }
 const ZOOMS = [80, 90, 100, 110, 125, 150, 175];
-const DEFAULT_FONT = '"Pretendard","Segoe UI","Malgun Gothic",system-ui,sans-serif';
+const DEFAULT_FONT = '"Pretendard","Segoe UI","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif';
 /** CSS font-family value for the app and for mail without its own font. */
 function fontStack() {
   const f = (state.settings.font || '').replace(/["'`\\;{}<>]/g, '');

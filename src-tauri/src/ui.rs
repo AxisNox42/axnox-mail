@@ -55,14 +55,18 @@ pub fn show_main_then(app: &AppHandle, then: Option<Box<dyn FnOnce(&AppHandle) +
         } else {
             let s = app.state::<crate::AppState>().svc.settings();
             let bg = if s.theme == "light" { BG_LIGHT } else { BG };
-            let w = WebviewWindowBuilder::new(&app, "main", WebviewUrl::App("index.html".into()))
+            let b = WebviewWindowBuilder::new(&app, "main", WebviewUrl::App("index.html".into()))
                 .title("AxNox Mail")
                 .inner_size(1100.0, 720.0)
                 .min_inner_size(420.0, 520.0)
-                .decorations(false)
                 .background_color(bg)
-                .center()
-                .build();
+                .center();
+            // macOS keeps its own traffic-light buttons over our title bar; Windows draws its own.
+            #[cfg(target_os = "macos")]
+            let b = b.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+            #[cfg(not(target_os = "macos"))]
+            let b = b.decorations(false);
+            let w = b.build();
             if let Ok(w) = w {
                 let _ = w.set_zoom(s.zoom as f64 / 100.0);
             }

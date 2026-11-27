@@ -19,7 +19,7 @@
   --menu-bg:#16161c;
   --on-color:#0c0c10;
   --scheme:dark;
-  --font-default:"Pretendard","Segoe UI","Malgun Gothic",system-ui,sans-serif;
+  --font-default:"Pretendard","Segoe UI","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
   --font-ui:var(--font-default);
   --r:12px;
   --ease:cubic-bezier(.2,.8,.2,1);

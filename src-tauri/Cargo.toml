@@ -1,6 +1,6 @@
 [package]
 name = "axnox-mail-app"
-version = "0.1.0"
+version = "0.2.0"
 description = "AxNox Mail - Gmail/Naver unified inbox"
 edition = "2021"
 
@@ -22,10 +22,13 @@ tauri-plugin-single-instance = "2.5.5"
 tauri-plugin-window-state = "2.5.0"
 tauri-plugin-autostart = "2.7.0"
 tauri-plugin-opener = "2"
-tauri-winrt-notification = "0.7"
-
 [target.'cfg(windows)'.dependencies]
+tauri-winrt-notification = "0.7"
 windows = { version = "0.61", features = ["Win32_Graphics_DirectWrite"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+mac-notification-sys = "0.6"
+core-text = "21"
 
 [build-dependencies]
 tauri-build = { version = "2.7.4", features = [] }

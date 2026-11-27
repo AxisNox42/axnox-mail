@@ -1,4 +1,5 @@
-//! App passwords live only in the Windows Credential Manager (service `axnox-mail`, user = account id).
+//! App passwords live only in the OS credential store: Windows Credential Manager or the macOS
+//! Keychain (service `axnox-mail`, user = account id).
 use crate::model::Result;
 
 pub trait Secrets: Send + Sync {
@@ -18,7 +19,7 @@ impl Secrets for KeyringSecrets {
     fn set(&self, id: &str, pw: &str) -> Result<()> {
         keyring::Entry::new(SERVICE, id)
             .and_then(|e| e.set_password(pw))
-            .map_err(|e| format!("비밀번호를 자격 증명 관리자에 저장하지 못했습니다: {e}"))
+            .map_err(|e| format!("비밀번호를 시스템 암호 저장소에 저장하지 못했습니다: {e}"))
     }
     fn delete(&self, id: &str) {
         if let Ok(e) = keyring::Entry::new(SERVICE, id) {
